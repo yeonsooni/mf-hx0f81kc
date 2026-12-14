@@ -350,7 +350,9 @@ function faceVerify(credId) {
     allowCredentials: [{ type: "public-key", id: ub64u(credId) }] } });
 }
 function showGate(msg, mode) {
-  $("#splash").classList.add("out"); var g = $("#gate"); g.hidden = false;
+  var sp = $("#splash");
+  if (sp) { var w = Math.max(0, 500 - (performance.now() - t0)); setTimeout(function () { sp.classList.add("out"); setTimeout(function () { sp.remove(); }, 220); }, w); }
+  var g = $("#gate"); g.hidden = false;
   if (msg) $("#gateMsg").textContent = msg;
   var fb = $("#gateFace"); if (fb) fb.hidden = mode !== "face";
   if (mode !== "face") setTimeout(function () { $("#gateInput").focus(); }, 50);
