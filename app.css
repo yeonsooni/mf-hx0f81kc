@@ -186,3 +186,8 @@ input,textarea,select{font-size:16px!important}
 .story.on .nm{color:#ffffff}
 .cap .tog{margin-top:6px}
 .cap .tog button{color:var(--mute);font-size:12px;text-decoration:underline;text-underline-offset:3px;padding:2px 0}
+
+/* ---- v7: 어두운 하단 탭 ---- */
+#tabs{background:#111111;-webkit-backdrop-filter:none;backdrop-filter:none;border-top:1px solid #2b2b2b;padding-bottom:var(--sab)}
+#tabs button{color:#a8a8a8}
+#tabs button.on{color:#ffffff}
