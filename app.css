@@ -155,3 +155,14 @@ html{background:#ffffff}
 #splash .slogan span{display:block;padding-left:.16em}
 #splash .slogan::before{content:"";position:absolute;left:50%;top:50%;width:150%;height:230%;transform:translate(-50%,-50%);background:radial-gradient(ellipse at center,rgba(0,0,0,.42),rgba(0,0,0,.22) 45%,rgba(0,0,0,0) 72%);z-index:-1;pointer-events:none}
 @keyframes sloganIn2{from{opacity:0;transform:translate(-50%,calc(-50% + 6px))}to{opacity:1;transform:translate(-50%,-50%)}}
+
+/* splash final: draft B with swapped hierarchy (big MYFEED, small slogan) */
+#splash::before{background-image:url("icons/splash-bg.webp")}
+#splash::after{background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,.42),rgba(0,0,0,.05) 70%);opacity:1;animation:none}
+#splash .wrap{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;z-index:2;font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue","Apple SD Gothic Neo",sans-serif}
+#splash .wrap .brand{font-size:40px;font-weight:200;letter-spacing:.34em;padding-left:.34em;color:#f2eee7;line-height:1.1;text-shadow:0 1px 18px rgba(0,0,0,.7)}
+#splash .wrap .rule{width:56px;height:1px;background:#f2eee7;opacity:.6;margin:24px auto 16px}
+#splash .wrap .slogan{position:static;transform:none;display:block;font-size:14px;font-weight:300;letter-spacing:.06em;line-height:1.5;color:#d6d1c8;opacity:0;animation:sloganIn .5s ease .3s forwards;text-shadow:0 1px 10px rgba(0,0,0,.7)}
+#splash .wrap .slogan::before{display:none}
+#splash .wrap .slogan span{display:block;padding-left:0}
+#splash .wrap .slogan .l2{font-family:Georgia,'Times New Roman',serif;font-style:italic;font-weight:400;font-size:16px;letter-spacing:.03em}
