@@ -200,8 +200,13 @@ function authBlock() {
   var a = store.auth; if (!a) return '';
   var u = a.user();
   if (u) return '<div class="authbox"><span>● 서버에 자동 저장 중 · ' + esc(u.email) + '</span></div>';
-  if (st.authStage === "code") return '<div class="authbox"><p>' + esc(st.authEmail) + ' 로 보낸 메일의 코드를 입력해 주세요.<br><small>메일의 링크를 눌러도 되지만, 홈 화면 앱에서는 코드 입력이 가장 확실해요.</small></p><input id="authCode" inputmode="numeric" autocomplete="one-time-code" placeholder="인증 코드"><div class="row"><button class="btn solid" data-act="auth-verify">확인</button><button class="btn" data-act="auth-cancel">취소</button></div></div>';
-  return '<div class="authbox"><p><b>로그인하면 게시물과 리포스트가 서버에 자동 저장돼요.</b><br><small>비밀번호 없이 이메일로 받은 코드로 들어옵니다. (지금은 이 기기에만 저장 중)</small></p><input id="authEmail" type="email" autocapitalize="off" autocomplete="email" placeholder="이메일" value="' + esc(st.authEmail || "") + '"><div class="row"><button class="btn solid" data-act="auth-send">코드 받기</button></div></div>';
+  var signup = st.authMode === "signup";
+  return '<div class="authbox"><p><b>' + (signup ? "처음 가입하기" : "로그인") + '</b><br><small>' + (signup ? "목사님 이메일과 새로 정할 비밀번호(6자 이상)를 입력해 주세요. 가입은 한 번만 하면 돼요." : "로그인하면 게시물과 리포스트가 서버에 자동 저장돼요. 이 기기에서는 한 번만 로그인하면 됩니다.") + '</small></p>' +
+    '<input id="authEmail" type="email" autocapitalize="off" autocomplete="email" placeholder="이메일" value="' + esc(st.authEmail || "") + '">' +
+    '<input id="authPass" type="password" autocomplete="' + (signup ? "new-password" : "current-password") + '" placeholder="비밀번호' + (signup ? " (6자 이상)" : "") + '">' +
+    (signup ? '<input id="authPass2" type="password" autocomplete="new-password" placeholder="비밀번호 한 번 더">' : '') +
+    '<div class="row"><button class="btn solid" data-act="' + (signup ? "auth-signup" : "auth-login") + '">' + (signup ? "가입하고 시작하기" : "로그인") + '</button></div>' +
+    '<button class="linkbtn" data-act="auth-mode">' + (signup ? "이미 가입했어요 · 로그인" : "처음이면 가입") + '</button></div>';
 }
 function tileHTML(kind, x) {
   var it = kind === "posts" ? ownToItem(x) : x.item, img = kind === "posts" ? (it.images && it.images[0]) : it.image, multi = kind === "posts" && it.images && it.images.length > 1;
@@ -272,9 +277,20 @@ document.addEventListener("click", function (e) {
   else if (a === "settings") { openOverlay("설정 · 백업", settingsHTML()); var im = $("#imp"); if (im) im.addEventListener("change", function (ev) { var f = ev.target.files[0]; if (!f) return; f.text().then(function (t) { return store.importAll(JSON.parse(t)); }).then(function (r) { return loadOwn().then(function () { toast("불러왔어요: 게시물 " + r.posts + " · 리포스트 " + r.reposts); }); }).catch(function (er) { toast(er.message); }); }); }
   else if (a === "export") doExport();
   else if (a === "persist") { (navigator.storage && navigator.storage.persist ? navigator.storage.persist() : Promise.resolve(false)).then(function (ok) { toast(ok ? "보호 요청이 허용됐어요" : "허용되지 않았어요 (홈 화면에 추가하면 더 안전해요)"); }); }
-  else if (a === "auth-send") { var em = ($("#authEmail").value || "").trim(); if (!em) return toast("이메일을 입력해 주세요"); b.disabled = true; store.auth.sendCode(em).then(function () { st.authEmail = em; st.authStage = "code"; render(); toast("메일로 코드를 보냈어요"); }).catch(function (er) { b.disabled = false; toast("보내지 못했어요: " + er.message); }); }
-  else if (a === "auth-verify") { var cd = ($("#authCode").value || "").trim(); if (!cd) return; b.disabled = true; store.auth.verifyCode(st.authEmail, cd).then(function () { st.authStage = null; return loadOwn(); }).then(function () { render(); toast("로그인됐어요"); return store.auth.localCounts(); }).then(function (c) { if (c.posts + c.reposts > 0) toast("이 기기에 저장된 " + c.posts + "개 글 · " + c.reposts + "개 리포스트는 설정에서 서버로 옮길 수 있어요"); }).catch(function (er) { b.disabled = false; toast("코드가 맞지 않아요: " + er.message); }); }
-  else if (a === "auth-cancel") { st.authStage = null; render(); }
+  else if (a === "auth-mode") { st.authEmail = ($("#authEmail") || {}).value || st.authEmail || ""; st.authMode = st.authMode === "signup" ? "login" : "signup"; render(); }
+  else if (a === "auth-login" || a === "auth-signup") {
+    var em = ($("#authEmail").value || "").trim(), pw = ($("#authPass") || {}).value || "";
+    st.authEmail = em;
+    if (!em) return toast("이메일을 입력해 주세요");
+    if (!pw) return toast("비밀번호를 입력해 주세요");
+    if (a === "auth-signup") {
+      if (pw.length < 6) return toast("비밀번호는 6자 이상으로 정해 주세요");
+      if (pw !== (($("#authPass2") || {}).value || "")) return toast("두 비밀번호가 서로 달라요");
+    }
+    b.disabled = true;
+    var signupMode = a === "auth-signup";
+    (signupMode ? store.auth.signUp(em, pw) : store.auth.signIn(em, pw)).then(function () { st.authMode = null; return loadOwn(); }).then(function () { render(); toast(signupMode ? "가입됐어요. 이제 서버에 자동 저장돼요" : "로그인됐어요"); return store.auth.localCounts(); }).then(function (c) { if (c && c.posts + c.reposts > 0) toast("이 기기에 저장된 " + c.posts + "개 글 · " + c.reposts + "개 리포스트는 설정에서 서버로 옮길 수 있어요"); }).catch(function (er) { b.disabled = false; toast(er.message); });
+  }
   else if (a === "auth-out") { store.auth.signOut().then(function () { return loadOwn(); }).then(function () { closeOverlay(); toast("로그아웃했어요"); }); }
   else if (a === "auth-sync") { toast("서버로 옮기는 중…"); store.auth.syncLocal().then(function (r) { return loadOwn().then(function () { toast("옮겼어요: 게시물 " + r.posts + " · 리포스트 " + r.reposts); render(); }); }).catch(function (er) { toast("실패: " + er.message); }); }
   else if (a === "face-on") { faceAvailable().then(function (ok) { if (!ok) return toast("이 기기·브라우저에서는 Face ID를 쓸 수 없어요"); return faceRegister().then(function (id) { return lockSet("faceCred", id); }).then(function () { toast("Face ID 잠금 해제를 켰어요"); }).catch(function () { toast("Face ID 설정을 취소했어요"); }); }); }
