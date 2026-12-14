@@ -211,7 +211,7 @@ function tileHTML(kind, x) {
 function renderMe() {
   var v = $("#view"), list = st.ptab === "posts" ? own : reps;
   v.innerHTML = '<div class="prof"><div class="big">연섭</div><div class="stats"><div><b>' + own.length + '</b><span>게시물</span></div><div><b>' + reps.length + '</b><span>리포스트</span></div></div></div>' +
-    '<div class="pname"><b>연섭</b><div>마이피드 · 목사님의 관심사 모음</div></div>' +
+    '<div class="pname"><b>연섭</b><div>MYFEED · 목사님의 관심사 모음</div></div>' +
     '<div class="pbtns"><button class="btn" data-act="settings">설정 · 백업</button><button class="btn solid" data-act="newpost">새 게시물</button></div>' +
     authBlock() +
     '<div class="ptabs"><button data-act="ptab" data-p="posts" class="' + (st.ptab === "posts" ? "on" : "") + '">내 게시물</button><button data-act="ptab" data-p="reposts" class="' + (st.ptab === "reposts" ? "on" : "") + '">리포스트</button></div>' +
@@ -240,7 +240,7 @@ function doExport() {
   store.exportAll().then(function (o) {
     var json = JSON.stringify(o), name = "myfeed-backup-" + new Date().toISOString().slice(0, 10) + ".json";
     var file = new File([json], name, { type: "application/json" });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file], title: "마이피드 백업" }).catch(function () {});
+    if (navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file], title: "MYFEED 백업" }).catch(function () {});
     var a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); a.remove();
   }).then(function () { toast("백업 파일을 만들었어요"); }).catch(function (e) { toast("백업 실패: " + e.message); });
 }

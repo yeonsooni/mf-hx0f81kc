@@ -1,12 +1,12 @@
 {
- "name": "마이피드",
- "short_name": "마이피드",
+ "name": "MYFEED",
+ "short_name": "MYFEED",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
  "orientation": "portrait",
- "background_color": "#f4f2ee",
- "theme_color": "#f4f2ee",
+ "background_color": "#161616",
+ "theme_color": "#161616",
  "lang": "ko",
  "icons": [
   {

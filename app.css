@@ -126,3 +126,9 @@ svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.5;stroke
 .authbox input{width:100%;border:0;border-bottom:1px solid var(--line);background:none;color:var(--fg);font:inherit;padding:8px 0;outline:none;margin-bottom:12px}
 .authbox .row{display:flex;gap:8px}.authbox span{color:var(--mute)}
 .cap .more{display:block;margin-top:2px}
+
+/* dark splash regardless of theme */
+#splash{background:#161616}
+#splash .mark span{color:#cfcbc3;letter-spacing:.42em;margin-right:-.42em;font-weight:300}
+#splash .mark i{background:#8d8a84;opacity:.8}
+html{background:#161616}
