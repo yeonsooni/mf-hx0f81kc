@@ -195,3 +195,48 @@ input,textarea,select{font-size:16px!important}
 /* ---- v8: 쉽게 풀어보기 ---- */
 .cap .extag{display:inline-block;margin:0 0 4px;font-size:11px;letter-spacing:.06em;color:var(--mute);border:1px solid var(--line);border-radius:99px;padding:0 8px}
 .cap .ttl + p{margin-top:6px}
+
+/* ---- v9: 인스타그램풍 레이아웃 (색은 그대로: 어두운 상·하단, 흰 본문) ---- */
+#top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;padding:var(--sat) 8px 0 8px}
+#top h1{justify-self:center;font-size:20px;letter-spacing:.2em;margin-right:-.2em;cursor:pointer}
+.hbtn{width:42px;height:42px;display:flex;align-items:center;justify-content:center;color:#ffffff}
+.hbtn svg{width:25px;height:25px;stroke-width:1.7}
+.hbtn.hl{justify-self:start}
+.hr{justify-self:end;display:flex;align-items:center;gap:2px}
+.stories{gap:16px;padding:16px 16px 14px;scroll-snap-type:x proximity}
+.story{width:76px}
+.story .ring{width:72px;height:72px;padding:3px;border:0;background:#474747}
+.story.new .ring{border:0;background:linear-gradient(135deg,#f4f4f4 0%,#8c8c8c 52%,#dcdcdc 100%)}
+.story.on .ring{border:0;background:#ffffff}
+.story .in{border:3px solid #111111;font-size:13px;font-weight:500;background:#2b2b2b;color:#ffffff}
+.story.on .in{background:#2b2b2b;color:#ffffff}
+.story .nm{margin-top:6px;font-size:12px}
+.sec{display:flex;justify-content:space-between;align-items:baseline;padding:16px 16px 10px;border-bottom:1px solid var(--line)}
+.sec b{font-size:16px;font-weight:600}
+.sec small{color:var(--mute);font-size:12px}
+.post{padding-bottom:18px}
+.ph{padding:10px 8px 10px 14px;gap:10px}
+.av{width:36px;height:36px;font-size:14px}
+.ph .t b{font-weight:600}
+.ph .t small{display:block}
+.mn{flex:none;width:36px;height:36px;display:flex;align-items:center;justify-content:center;color:var(--fg)}
+.mn svg{width:22px;height:22px}
+.acts{padding:10px 14px 0;gap:16px}
+.acts svg{width:25px;height:25px}
+.acts .bm svg{width:24px;height:24px}
+.when{padding:6px 16px 0;color:var(--mute);font-size:12px}
+.cap{padding:6px 16px 0}
+.cap .cn{font-weight:600}
+.cap .ttl{font-weight:400;line-height:1.5}
+.cap .ttl .tt{font-weight:600}
+.cap p.bd{margin:6px 0 0;word-break:keep-all}
+.cap p.clamp{-webkit-line-clamp:3}
+#tabs{left:18px;right:18px;bottom:max(12px,calc(var(--sab) - 8px));height:58px;padding:0 10px;border-radius:29px;border:1px solid #2b2b2b;background:#111111;box-shadow:0 8px 26px rgba(0,0,0,.28)}
+#tabs button{height:100%}
+#app{padding-bottom:calc(58px + max(12px,calc(var(--sab) - 8px)) + 28px)}
+#toast{bottom:calc(100px + var(--sab))}
+#sheet2{position:fixed;inset:0;z-index:150;display:flex;align-items:flex-end}
+#sheet2 .bk{position:absolute;inset:0;background:rgba(0,0,0,.45)}
+#sheet2 .box{position:relative;width:100%;background:#ffffff;border-radius:16px 16px 0 0;padding:8px 0 calc(10px + var(--sab));text-align:center}
+#sheet2 .box>*{display:block;width:100%;padding:15px 0;font-size:16px;color:var(--fg);text-decoration:none;border-bottom:1px solid var(--line)}
+#sheet2 .box>.cancel{border-bottom:0;color:var(--mute)}

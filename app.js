@@ -15,6 +15,10 @@ var ICON = {
   gear: I('<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>'),
   trash: I('<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/>'),
   grid: I('<rect x="4" y="4" width="7" height="7"/><rect x="13" y="4" width="7" height="7"/><rect x="4" y="13" width="7" height="7"/><rect x="13" y="13" width="7" height="7"/>'),
+  share: I('<path d="M21 3.5 10.5 14"/><path d="M21 3.5 14.5 20.5l-4-6.5-6.5-4z"/>'),
+  bookmark: I('<path d="M6.5 3.5h11a1 1 0 0 1 1 1V21l-6.5-4.6L5.5 21V4.5a1 1 0 0 1 1-1z"/>'),
+  more: '<svg viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>',
+  plus2: I('<path d="M12 4.5v15M4.5 12h15"/>'),
   multi: I('<rect x="8" y="3.5" width="12.5" height="12.5" rx="2"/><path d="M4.5 8v10a2 2 0 0 0 2 2h10"/>')
 };
 var feed = null, TOPIC = {}, GROUPS = [], feedItems = [], own = [], reps = [], repSet = {}, ownUrls = {};
@@ -74,12 +78,17 @@ function homeItems() {
 }
 
 /* ---------- 카드 ---------- */
+function srcName(it) {
+  var s = String(it.source || "").replace(/^YouTube · /, "").trim();
+  if (/^https?:/.test(s) || !s) { try { s = new URL(it.url).hostname.replace(/^www\./, "").split(".")[0]; s = s.charAt(0).toUpperCase() + s.slice(1); } catch (e) { s = "MYFEED"; } }
+  return s;
+}
 function cardHTML(it, opts) {
   opts = opts || {};
   var tn = topicName(it.topic), title = it.title_ex || it.title_ko || it.title, summary = it.body_ex || it.summary_ko || it.summary, ex = !!it.body_ex;
-  var init = (it.source || "?").replace(/^YouTube · /, "").trim().charAt(0).toUpperCase();
+  var src = srcName(it), init = src.charAt(0).toUpperCase();
   var h = '<article class="post" data-id="' + esc(it.id) + '">';
-  h += '<div class="ph"><div class="av">' + esc(init) + '</div><div class="t"><b>' + esc(it.source) + (isNew(it) ? '<i class="new-dot" title="새 글"></i>' : '') + '</b><small>' + esc(tn) + '</small></div><time>' + ago(it.published_at) + '</time></div>';
+  h += '<div class="ph"><div class="av">' + esc(init) + '</div><div class="t"><b>' + esc(src) + (isNew(it) ? '<i class="new-dot" title="새 글"></i>' : '') + '</b><small>' + esc(tn) + (ex ? '<span class="extag"> · 쉽게 풀어보기</span>' : '') + '</small></div><button class="mn" data-act="menu" data-id="' + esc(it.id) + '" aria-label="더보기">' + ICON.more + '</button></div>';
   if (it.own && it.images && it.images.length) {
     if (it.images.length > 1) {
       h += '<div class="media a11"><div class="carousel" style="height:100%">' + it.images.map(function (u) { return '<div><img src="' + u + '" alt=""></div>'; }).join("") + '</div><span class="count">1/' + it.images.length + '</span></div>';
@@ -90,24 +99,27 @@ function cardHTML(it, opts) {
     h += '<div class="media ' + (it.kind === "video" ? "a169" : "a43") + '"><img loading="lazy" referrerpolicy="no-referrer" src="' + esc(it.image) + '" alt="" onerror="this.parentNode.remove()"></div>';
   }
   h += '<div class="acts">';
-  if (!it.own) h += '<button data-act="repost" data-id="' + esc(it.id) + '" class="' + (repSet[it.id] ? "on" : "") + '" aria-label="리포스트">' + ICON.repost + '</button>';
-  if (it.url) h += '<a href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer" aria-label="원문 열기">' + ICON.link + '</a>';
+  if (!it.own) {
+    h += '<button data-act="repost" data-id="' + esc(it.id) + '" class="' + (repSet[it.id] ? "on" : "") + '" aria-label="리포스트">' + ICON.repost + '</button>';
+    h += '<button data-act="share" data-id="' + esc(it.id) + '" aria-label="공유">' + ICON.share + '</button>';
+  }
   h += '<span class="sp"></span>';
   if (it.own) h += '<button data-act="del" data-id="' + esc(it.id) + '" aria-label="삭제">' + ICON.trash + '</button>';
-  h += '</div><div class="cap">';
-  if (it.own) { if (summary) h += '<p><b class="ttl">연섭</b> ' + esc(summary) + '</p>'; }
+  else h += '<button data-act="repost" data-id="' + esc(it.id) + '" class="bm ' + (repSet[it.id] ? "on" : "") + '" aria-label="저장">' + ICON.bookmark + '</button>';
+  h += '</div><div class="when">' + ago(it.published_at) + '</div><div class="cap">';
+  if (it.own) { if (summary) h += '<p class="bd"><b class="cn">' + esc(src) + '</b> ' + esc(summary) + '</p>'; }
   else {
-    if (ex) h += '<span class="extag">쉽게 풀어보기</span>';
-    if (it.kind !== "card" && title) h += '<div class="ttl">' + esc(title) + '</div>';
+    if (it.kind !== "card" && title) h += '<div class="ttl"><b class="cn">' + esc(src) + '</b> <span class="tt">' + esc(title) + '</span></div>';
     if (summary) {
       var long = summary.length > 150 && !opts.full && it.kind !== "card" && !ex;
-      h += '<p class="' + (long ? "clamp" : "") + '">' + esc(summary) + '</p>' + (long ? '<button class="more" data-act="more">더 보기</button>' : '');
+      h += '<p class="bd ' + (long ? "clamp" : "") + '">' + (it.kind === "card" ? '<b class="cn">' + esc(src) + '</b> ' : '') + esc(summary) + '</p>' + (long ? '<button class="more" data-act="more">더 보기</button>' : '');
     }
     if (it.title_ko || it.summary_ko || it.body_ex) h += '<div class="tog"><button data-act="orig" data-id="' + esc(it.id) + '">원문 보기</button></div>';
     if (it.url) h += '<a class="src" href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer">출처 열기 ↗</a>';
   }
   return h + '</div></article>';
 }
+function secHTML(m) { return '<div class="sec"><b>' + esc(m.__h) + '</b><small>' + esc(m.sub || "") + ' ' + m.n + '편</small></div>'; }
 
 /* ---------- 홈 ---------- */
 function storiesHTML(items) {
@@ -129,9 +141,12 @@ function renderHome() {
   var v = $("#view"); v.innerHTML = storiesHTML(all) + '<div id="list"></div><div id="sentinel"></div>';
   var n = 0, L = $("#list");
   if (!list.length) { L.innerHTML = '<div class="empty">보여 드릴 글이 아직 없어요.</div>'; return; }
-  function more() { var chunk = list.slice(n, n + 8); n += chunk.length; L.insertAdjacentHTML("beforeend", chunk.map(function (i) { return cardHTML(i); }).join("")); wireCarousels(L); }
+  var today = ((feed && feed.generated_at) || "").slice(0, 10);
+  var tx = list.filter(function (i) { return i.body_ex && i.ex_date === today; }), rest = list.filter(function (i) { return !(i.body_ex && i.ex_date === today); });
+  var seq = tx.length ? [{ __h: "오늘의 풀이", sub: "쉽게 풀어보기", n: tx.length }].concat(tx, rest.length ? [{ __h: "피드", sub: "", n: rest.length }] : [], rest) : list;
+  function more() { var chunk = seq.slice(n, n + 8); n += chunk.length; L.insertAdjacentHTML("beforeend", chunk.map(function (i) { return i.__h ? secHTML(i) : cardHTML(i); }).join("")); wireCarousels(L); }
   more();
-  var io = new IntersectionObserver(function (e) { if (e[0].isIntersecting && n < list.length) more(); }, { rootMargin: "800px" });
+  var io = new IntersectionObserver(function (e) { if (e[0].isIntersecting && n < seq.length) more(); }, { rootMargin: "800px" });
   io.observe($("#sentinel"));
   var s = $(".story.on"); if (s && st.topic) s.scrollIntoView({ inline: "center", block: "nearest" });
 }
@@ -256,7 +271,7 @@ function toggleOrig(b) {
   var it = feedItems.filter(function (f) { return f.id === id; })[0] || (reps.filter(function (r) { return r.id === id; })[0] || {}).item;
   if (!it || !art) return;
   var showOrig = art.dataset.orig !== "1"; art.dataset.orig = showOrig ? "1" : "0";
-  var t = art.querySelector(".cap .ttl"), p = art.querySelector(".cap p"), tg = art.querySelector(".cap .extag");
+  var t = art.querySelector(".cap .tt"), p = art.querySelector(".cap p.bd"), tg = art.querySelector(".extag");
   if (t) t.textContent = showOrig ? it.title : (it.title_ex || it.title_ko || it.title);
   if (p) p.textContent = showOrig ? it.summary : (it.body_ex || it.summary_ko || it.summary);
   if (tg) tg.hidden = showOrig;
@@ -271,13 +286,38 @@ function toggleRepost(id) {
     document.querySelectorAll('button[data-act="repost"][data-id="' + id + '"]').forEach(function (b) { b.classList.toggle("on", on); });
   }).catch(function (e) { toast("저장 실패: " + e.message); });
 }
+function findItem(id) { return feedItems.filter(function (f) { return f.id === id; })[0] || (reps.filter(function (r) { return r.id === id; })[0] || {}).item || (own.filter(function (p) { return p.id === id; })[0] ? ownToItem(own.filter(function (p) { return p.id === id; })[0]) : null); }
+function closeSheet() { var o = document.getElementById("sheet2"); if (o) o.remove(); }
+function openMenu(id) {
+  var it = findItem(id); if (!it) return; closeSheet();
+  var h = '<div id="sheet2"><div class="bk" data-act="sheet-close"></div><div class="box">';
+  if (it.own) h += '<button data-act="del" data-id="' + esc(id) + '">삭제</button>';
+  else {
+    if (it.url) h += '<a href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer" data-act="sheet-close">출처 열기</a>';
+    h += '<button data-act="repost" data-id="' + esc(id) + '">' + (repSet[id] ? "리포스트 취소" : "리포스트에 담기") + '</button>';
+    if (it.url) h += '<button data-act="copylink" data-id="' + esc(id) + '">링크 복사</button>';
+  }
+  h += '<button data-act="sheet-close" class="cancel">닫기</button></div></div>';
+  document.body.insertAdjacentHTML("beforeend", h);
+}
 document.addEventListener("click", function (e) {
   var b = e.target.closest("[data-act]"); if (!b) return;
   var a = b.dataset.act;
+  if (b.closest("#sheet2")) closeSheet();
   if (a === "story") { st.topic = b.dataset.topic || null; st.newOnly = false; renderHome(); window.scrollTo(0, 0); }
   else if (a === "goto") { st.topic = b.dataset.topic; st.newOnly = false; setTab("home"); }
   else if (a === "repost") toggleRepost(b.dataset.id);
   else if (a === "orig") toggleOrig(b);
+  else if (a === "menu") openMenu(b.dataset.id);
+  else if (a === "sheet-close") { }
+  else if (a === "copylink") { var ci = findItem(b.dataset.id); if (ci && ci.url && navigator.clipboard) navigator.clipboard.writeText(ci.url).then(function () { toast("링크를 복사했어요"); }, function () { toast("복사하지 못했어요"); }); }
+  else if (a === "share") {
+    var si = findItem(b.dataset.id); if (!si) return;
+    var ttl = si.title_ex || si.title_ko || si.title;
+    if (navigator.share && si.url) navigator.share({ title: ttl, url: si.url }).catch(function () {});
+    else if (si.url) window.open(si.url, "_blank", "noopener");
+    else toast("공유할 링크가 없어요");
+  }
   else if (a === "more") { var p = b.previousElementSibling; p.classList.remove("clamp"); b.remove(); }
   else if (a === "del") { if (confirm("이 게시물을 삭제할까요?")) store.posts.remove(b.dataset.id).then(loadOwn).then(function () { closeOverlay(); toast("삭제했어요"); }); }
   else if (a === "open") openDetail(b.dataset.kind, b.dataset.id);
@@ -303,6 +343,9 @@ document.addEventListener("click", function (e) {
   else if (a === "logout") { localStorage.removeItem("mf_pc"); Promise.all([lockDel("unlockKey"), lockDel("faceCred")]).then(function () { location.reload(); }); }
   else if (window.MyFeedExtraActions && window.MyFeedExtraActions[a]) window.MyFeedExtraActions[a](b, { render: render, loadOwn: loadOwn, toast: toast });
 });
+$("#hdrNew").innerHTML = ICON.plus2; $("#hdrSaved").innerHTML = ICON.bookmark;
+$("#hdrNew").addEventListener("click", function () { closeSheet(); setTab("create"); });
+$("#hdrSaved").addEventListener("click", function () { closeSheet(); st.ptab = "reposts"; setTab("me"); });
 $("#newOnly").addEventListener("click", function () { st.newOnly = !st.newOnly; if (st.tab !== "home") setTab("home"); else renderHome(); });
 $("#top h1").addEventListener("click", function () { st.topic = null; st.newOnly = false; setTab("home"); window.scrollTo(0, 0); });
 window.addEventListener("popstate", function () { closeOverlay(true); });
