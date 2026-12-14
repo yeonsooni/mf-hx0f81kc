@@ -135,3 +135,5 @@ svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.5;stroke
 html{background:#ffffff}
 
 #gateForm .facebtn{display:block;margin:14px auto 0;border:1px solid var(--line);padding:9px 22px;border-radius:2px;font-size:14px}
+
+#splash .slogan{font-style:normal}
