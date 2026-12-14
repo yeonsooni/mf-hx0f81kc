@@ -297,7 +297,7 @@ document.querySelectorAll("#tabs button").forEach(function (b) { b.innerHTML = T
 /* ---------- 부팅 ---------- */
 var t0 = performance.now();
 function showApp() {
-  var wait = Math.max(0, 500 - (performance.now() - t0));
+  var wait = Math.max(0, 850 - (performance.now() - t0));
   setTimeout(function () { $("#gate").hidden = true; $("#app").hidden = false; render(); var s2 = $("#splash"); if (s2) { s2.classList.add("out"); setTimeout(function () { s2.remove(); }, 220); } }, wait);
 }
 function accept(f) {
@@ -351,7 +351,7 @@ function faceVerify(credId) {
 }
 function showGate(msg, mode) {
   var sp = $("#splash");
-  if (sp) { var w = Math.max(0, 500 - (performance.now() - t0)); setTimeout(function () { sp.classList.add("out"); setTimeout(function () { sp.remove(); }, 220); }, w); }
+  if (sp) { var w = Math.max(0, 850 - (performance.now() - t0)); setTimeout(function () { sp.classList.add("out"); setTimeout(function () { sp.remove(); }, 220); }, w); }
   var g = $("#gate"); g.hidden = false;
   if (msg) $("#gateMsg").textContent = msg;
   var fb = $("#gateFace"); if (fb) fb.hidden = mode !== "face";

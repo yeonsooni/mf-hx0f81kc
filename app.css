@@ -1,5 +1,4 @@
-:root{--bg:#f4f2ee;--fg:#2b2a28;--mute:#8a857c;--line:#dcd8d0;--tile:#e9e5de;--tile2:#e0dbd2;--bar:#f4f2eecc;--sat:env(safe-area-inset-top);--sab:env(safe-area-inset-bottom)}
-@media (prefers-color-scheme:dark){:root{--bg:#1c1b19;--fg:#e6e2da;--mute:#8d887f;--line:#33312d;--tile:#272522;--tile2:#2f2d29;--bar:#1c1b19cc}}
+:root{color-scheme:light;--bg:#ffffff;--fg:#111111;--mute:#5c5c5c;--line:#d6d6d6;--tile:#f1f1f1;--tile2:#e6e6e6;--bar:#ffffffee;--sat:env(safe-area-inset-top);--sab:env(safe-area-inset-bottom)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR","Gothic A1",system-ui,sans-serif;font-size:15px;line-height:1.55;-webkit-text-size-adjust:100%}
 body{overscroll-behavior-y:none}
@@ -57,7 +56,7 @@ svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.5;stroke
 .carousel::-webkit-scrollbar{display:none}
 .carousel>div{flex:none;width:100%;aspect-ratio:1/1;scroll-snap-align:center;background:var(--tile)}
 .carousel img{width:100%;height:100%;object-fit:cover}
-.count{position:absolute;top:10px;right:10px;background:#2b2a28aa;color:#f4f2ee;font-size:11px;padding:1px 8px;border-radius:99px}
+.count{position:absolute;top:10px;right:10px;background:#111111cc;color:#ffffff;font-size:11px;padding:1px 8px;border-radius:99px}
 .tile{display:flex;flex-direction:column;justify-content:center;padding:26px 24px;aspect-ratio:4/3;background:var(--tile)}
 .tile small{color:var(--mute);letter-spacing:.08em;font-size:12px}
 .tile strong{font-size:21px;font-weight:400;line-height:1.4;margin-top:8px;word-break:keep-all}
@@ -130,7 +129,9 @@ svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.5;stroke
 /* dark splash regardless of theme */
 #splash{background:#161616}
 #splash .mark span{color:#cfcbc3;letter-spacing:.42em;margin-right:-.42em;font-weight:300}
-#splash .mark i{background:#8d8a84;opacity:.8}
-html{background:#161616}
+#splash .mark i{display:none}
+#splash .slogan{display:block;margin-top:18px;font-size:12px;font-weight:300;letter-spacing:.3em;margin-right:-.3em;color:#8f8c86;opacity:0;animation:sloganIn .5s ease .3s forwards}
+@keyframes sloganIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+html{background:#ffffff}
 
 #gateForm .facebtn{display:block;margin:14px auto 0;border:1px solid var(--line);padding:9px 22px;border-radius:2px;font-size:14px}
