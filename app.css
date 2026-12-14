@@ -147,3 +147,11 @@ html{background:#ffffff}
 #splash .mark{position:relative;z-index:2;transform:translateY(-39vh)}
 #splash .mark span{color:#e6e2da;text-shadow:0 1px 14px rgba(0,0,0,.55)}
 #splash .slogan{color:#bdb9b1;text-shadow:0 1px 10px rgba(0,0,0,.6)}
+
+/* splash slogan v2: two lines, centered */
+#splash .mark{position:absolute;left:0;right:0;top:calc(50% - 118px);transform:none;text-align:center;z-index:2}
+#splash .mark span{font-size:15px;letter-spacing:.46em;margin-right:-.46em;color:#d8d4cc;text-shadow:0 1px 12px rgba(0,0,0,.7)}
+#splash .slogan{position:absolute;left:50%;top:50%;z-index:2;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:24px;font-weight:200;letter-spacing:.16em;line-height:1.45;color:#f1ede6;text-align:center;white-space:nowrap;opacity:0;animation:sloganIn2 .6s ease .3s forwards;text-shadow:0 1px 3px rgba(0,0,0,.75),0 2px 18px rgba(0,0,0,.85),0 0 40px rgba(0,0,0,.6)}
+#splash .slogan span{display:block;padding-left:.16em}
+#splash .slogan::before{content:"";position:absolute;left:50%;top:50%;width:150%;height:230%;transform:translate(-50%,-50%);background:radial-gradient(ellipse at center,rgba(0,0,0,.42),rgba(0,0,0,.22) 45%,rgba(0,0,0,0) 72%);z-index:-1;pointer-events:none}
+@keyframes sloganIn2{from{opacity:0;transform:translate(-50%,calc(-50% + 6px))}to{opacity:1;transform:translate(-50%,-50%)}}
