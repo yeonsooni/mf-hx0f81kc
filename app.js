@@ -196,6 +196,13 @@ function renderCreate() {
 }
 
 /* ---------- 내 계정 ---------- */
+function authBlock() {
+  var a = store.auth; if (!a) return '';
+  var u = a.user();
+  if (u) return '<div class="authbox"><span>● 서버에 자동 저장 중 · ' + esc(u.email) + '</span></div>';
+  if (st.authStage === "code") return '<div class="authbox"><p>' + esc(st.authEmail) + ' 로 보낸 메일의 코드를 입력해 주세요.<br><small>메일의 링크를 눌러도 되지만, 홈 화면 앱에서는 코드 입력이 가장 확실해요.</small></p><input id="authCode" inputmode="numeric" autocomplete="one-time-code" placeholder="인증 코드"><div class="row"><button class="btn solid" data-act="auth-verify">확인</button><button class="btn" data-act="auth-cancel">취소</button></div></div>';
+  return '<div class="authbox"><p><b>로그인하면 게시물과 리포스트가 서버에 자동 저장돼요.</b><br><small>비밀번호 없이 이메일로 받은 코드로 들어옵니다. (지금은 이 기기에만 저장 중)</small></p><input id="authEmail" type="email" autocapitalize="off" autocomplete="email" placeholder="이메일" value="' + esc(st.authEmail || "") + '"><div class="row"><button class="btn solid" data-act="auth-send">코드 받기</button></div></div>';
+}
 function tileHTML(kind, x) {
   var it = kind === "posts" ? ownToItem(x) : x.item, img = kind === "posts" ? (it.images && it.images[0]) : it.image, multi = kind === "posts" && it.images && it.images.length > 1;
   var txt = kind === "posts" ? it.summary : (it.title_ko || it.title);
@@ -206,7 +213,7 @@ function renderMe() {
   v.innerHTML = '<div class="prof"><div class="big">연섭</div><div class="stats"><div><b>' + own.length + '</b><span>게시물</span></div><div><b>' + reps.length + '</b><span>리포스트</span></div></div></div>' +
     '<div class="pname"><b>연섭</b><div>마이피드 · 목사님의 관심사 모음</div></div>' +
     '<div class="pbtns"><button class="btn" data-act="settings">설정 · 백업</button><button class="btn solid" data-act="newpost">새 게시물</button></div>' +
-    (st.authHTML ? st.authHTML : '') +
+    authBlock() +
     '<div class="ptabs"><button data-act="ptab" data-p="posts" class="' + (st.ptab === "posts" ? "on" : "") + '">내 게시물</button><button data-act="ptab" data-p="reposts" class="' + (st.ptab === "reposts" ? "on" : "") + '">리포스트</button></div>' +
     (list.length ? '<div class="grid">' + list.map(function (x) { return tileHTML(st.ptab, x); }).join("") + '</div>' : '<div class="empty">' + (st.ptab === "posts" ? "아직 올린 게시물이 없어요.<br>가운데 + 탭에서 사진과 글을 올려 보세요." : "마음에 드는 카드의 ↻ 버튼을 누르면 여기에 모여요.") + '</div>');
 }
@@ -223,6 +230,7 @@ function openDetail(kind, id) {
 }
 function settingsHTML() {
   return '<div class="sheet"><h3>저장 위치</h3><p>' + esc(store.name) + (store.name === "기기 저장" ? " — 이 아이폰의 Safari 안에만 저장돼요. Safari 데이터를 지우면 사라지니 가끔 백업해 주세요." : "") + '</p>' +
+    (store.auth ? '<h3>계정</h3><p>' + (store.auth.user() ? esc(store.auth.user().email) + ' 로 로그인됨' : '로그인하지 않음 (내 계정 탭에서 로그인)') + '</p>' + (store.auth.user() ? '<button class="btn" data-act="auth-sync">이 기기의 예전 데이터를 서버로 옮기기</button><div style="height:8px"></div><button class="btn" data-act="auth-out">로그아웃</button>' : '') : '') +
     '<h3>백업</h3><p>올린 게시물·사진·리포스트를 파일 하나로 내보내거나 다시 불러옵니다.</p><button class="btn solid" data-act="export">백업 내보내기</button><div style="height:8px"></div><label class="btn" style="display:block">백업 불러오기<input type="file" id="imp" accept="application/json,.json" hidden></label>' +
     '<h3>보호</h3><p>Safari가 저장 공간을 임의로 비우지 않도록 요청합니다.</p><button class="btn" data-act="persist">저장 공간 보호 요청</button>' +
     '<h3>피드 정보</h3><p>갱신: ' + esc(feed.generated_at.replace("T", " ").slice(0, 16)) + ' · 글 ' + feedItems.length + '개</p>' +
@@ -263,6 +271,11 @@ document.addEventListener("click", function (e) {
   else if (a === "settings") { openOverlay("설정 · 백업", settingsHTML()); var im = $("#imp"); if (im) im.addEventListener("change", function (ev) { var f = ev.target.files[0]; if (!f) return; f.text().then(function (t) { return store.importAll(JSON.parse(t)); }).then(function (r) { return loadOwn().then(function () { toast("불러왔어요: 게시물 " + r.posts + " · 리포스트 " + r.reposts); }); }).catch(function (er) { toast(er.message); }); }); }
   else if (a === "export") doExport();
   else if (a === "persist") { (navigator.storage && navigator.storage.persist ? navigator.storage.persist() : Promise.resolve(false)).then(function (ok) { toast(ok ? "보호 요청이 허용됐어요" : "허용되지 않았어요 (홈 화면에 추가하면 더 안전해요)"); }); }
+  else if (a === "auth-send") { var em = ($("#authEmail").value || "").trim(); if (!em) return toast("이메일을 입력해 주세요"); b.disabled = true; store.auth.sendCode(em).then(function () { st.authEmail = em; st.authStage = "code"; render(); toast("메일로 코드를 보냈어요"); }).catch(function (er) { b.disabled = false; toast("보내지 못했어요: " + er.message); }); }
+  else if (a === "auth-verify") { var cd = ($("#authCode").value || "").trim(); if (!cd) return; b.disabled = true; store.auth.verifyCode(st.authEmail, cd).then(function () { st.authStage = null; return loadOwn(); }).then(function () { render(); toast("로그인됐어요"); return store.auth.localCounts(); }).then(function (c) { if (c.posts + c.reposts > 0) toast("이 기기에 저장된 " + c.posts + "개 글 · " + c.reposts + "개 리포스트는 설정에서 서버로 옮길 수 있어요"); }).catch(function (er) { b.disabled = false; toast("코드가 맞지 않아요: " + er.message); }); }
+  else if (a === "auth-cancel") { st.authStage = null; render(); }
+  else if (a === "auth-out") { store.auth.signOut().then(function () { return loadOwn(); }).then(function () { closeOverlay(); toast("로그아웃했어요"); }); }
+  else if (a === "auth-sync") { toast("서버로 옮기는 중…"); store.auth.syncLocal().then(function (r) { return loadOwn().then(function () { toast("옮겼어요: 게시물 " + r.posts + " · 리포스트 " + r.reposts); render(); }); }).catch(function (er) { toast("실패: " + er.message); }); }
   else if (a === "logout") { localStorage.removeItem("mf_pc"); location.reload(); }
   else if (window.MyFeedExtraActions && window.MyFeedExtraActions[a]) window.MyFeedExtraActions[a](b, { render: render, loadOwn: loadOwn, toast: toast });
 });
@@ -291,7 +304,7 @@ function accept(f) {
   localStorage.mf_last = now;
 }
 function boot() {
-  store.init().then(loadOwn).then(function () { return fetch("feed.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error("feed " + r.status); return r.json(); }); }).then(function (env) {
+  store.init().then(function () { if (store.auth) store.auth.onChange(function () { loadOwn().then(function () { if (!$("#app").hidden) render(); }); }); }).then(loadOwn).then(function () { return fetch("feed.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error("feed " + r.status); return r.json(); }); }).then(function (env) {
     var pc = localStorage.mf_pc;
     function gate(msg) {
       $("#splash").classList.add("out"); var g = $("#gate"); g.hidden = false; if (msg) $("#gateMsg").textContent = msg; $("#gateInput").focus();

@@ -120,3 +120,9 @@ svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.5;stroke
 .sheet h3{margin:18px 0 6px;font-size:14px;font-weight:500}
 .sheet p{color:var(--mute);font-size:13px;margin:4px 0 10px}
 #toast{position:fixed;left:50%;bottom:calc(76px + var(--sab));transform:translateX(-50%);z-index:200;background:var(--fg);color:var(--bg);padding:8px 18px;border-radius:99px;font-size:13px;max-width:86vw;text-align:center}
+
+.authbox{margin:0 16px 14px;padding:12px 14px;border:1px solid var(--line);border-radius:8px;font-size:13.5px}
+.authbox p{margin:0 0 10px}.authbox small{color:var(--mute)}
+.authbox input{width:100%;border:0;border-bottom:1px solid var(--line);background:none;color:var(--fg);font:inherit;padding:8px 0;outline:none;margin-bottom:12px}
+.authbox .row{display:flex;gap:8px}.authbox span{color:var(--mute)}
+.cap .more{display:block;margin-top:2px}

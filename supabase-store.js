@@ -1,0 +1,126 @@
+/* 마이피드 Supabase 어댑터 (store.js 와 같은 인터페이스).
+ * 로그인하면 게시물·리포스트·사진이 서버(Supabase)에 자동 저장되고, 로그인 전/오프라인에서는 기기 저장(IndexedDB)을 씁니다.
+ * anon(publishable) 키는 공개용 키이며 RLS 로 보호됩니다. service_role 키는 절대 넣지 않습니다. */
+(function () {
+  var CFG = { url: "https://mtcisbjmpbflhiniauyh.supabase.co", key: "sb_publishable_-JGkvGoQdMSh_t29KdQ_Xg_rDVJcyei" };
+  var Idb = window.MyFeedStores.idb;
+  if (!window.supabase || !window.supabase.createClient) { return; } // 라이브러리 로드 실패 → 기기 저장만 사용
+  var sb = window.supabase.createClient(CFG.url, CFG.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: window.localStorage } });
+  var session = null, listeners = [], signed = {};
+  function uuid() { return crypto.randomUUID(); }
+  function on() { return !!session; }
+  function uid() { return session.user.id; }
+  function cacheGet(k) { try { return JSON.parse(localStorage.getItem("mf_cache_" + k) || "null"); } catch (e) { return null; } }
+  function cacheSet(k, v) { try { localStorage.setItem("mf_cache_" + k, JSON.stringify(v)); } catch (e) {} }
+  function must(r) { if (r.error) throw new Error(r.error.message || "서버 오류"); return r.data; }
+  function blobToData(b) { return new Promise(function (res) { var f = new FileReader(); f.onload = function () { res(f.result); }; f.readAsDataURL(b); }); }
+  function dataToBlob(u) { return fetch(u).then(function (r) { return r.blob(); }); }
+
+  var Srv = {
+    posts: {
+      list: function () {
+        return sb.from("posts").select("id,topic,caption,image_paths,created_at").order("created_at", { ascending: false }).limit(500).then(function (r) {
+          var rows = must(r).map(function (p) { return { id: p.id, topic: p.topic, caption: p.caption, image_ids: p.image_paths || [], created_at: p.created_at }; });
+          cacheSet("posts_" + uid(), rows); return rows;
+        }).catch(function () { return cacheGet("posts_" + uid()) || []; });
+      },
+      add: function (p) {
+        var row = { id: uuid(), topic: p.topic || "", caption: p.caption || "", image_paths: p.image_ids || [] };
+        return sb.from("posts").insert(row).select("id,created_at").single().then(function (r) { var d = must(r); row.created_at = d.created_at; return { id: row.id, topic: row.topic, caption: row.caption, image_ids: row.image_paths, created_at: row.created_at }; });
+      },
+      remove: function (id) {
+        return sb.from("posts").select("image_paths").eq("id", id).maybeSingle().then(function (r) {
+          var d = must(r), paths = d ? d.image_paths || [] : [];
+          return (paths.length ? sb.storage.from("media").remove(paths) : Promise.resolve()).then(function () { return sb.from("posts").delete().eq("id", id); }).then(must);
+        });
+      }
+    },
+    reposts: {
+      list: function () {
+        return sb.from("reposts").select("feed_item_id,item,created_at").order("created_at", { ascending: false }).limit(1000).then(function (r) {
+          var rows = must(r).map(function (x) { return { id: x.feed_item_id, item: x.item, created_at: x.created_at }; });
+          cacheSet("reposts_" + uid(), rows); return rows;
+        }).catch(function () { return cacheGet("reposts_" + uid()) || []; });
+      },
+      add: function (item) { return sb.from("reposts").upsert({ feed_item_id: item.id, item: item }, { onConflict: "user_id,feed_item_id" }).then(must); },
+      remove: function (id) { return sb.from("reposts").delete().eq("feed_item_id", id).then(must); }
+    },
+    images: {
+      put: function (blob) {
+        var path = uid() + "/" + uuid() + ".jpg";
+        return sb.storage.from("media").upload(path, blob, { contentType: blob.type || "image/jpeg", upsert: false }).then(function (r) { must(r); return path; });
+      },
+      url: function (path) {
+        var c = signed[path]; if (c && c.exp > Date.now()) return Promise.resolve(c.url);
+        return sb.storage.from("media").createSignedUrl(path, 3600).then(function (r) { var d = must(r); signed[path] = { url: d.signedUrl, exp: Date.now() + 50 * 60e3 }; return d.signedUrl; }).catch(function () { return null; });
+      },
+      remove: function (path) { return sb.storage.from("media").remove([path]).then(must); }
+    },
+    exportAll: function () {
+      return Promise.all([Srv.posts.list(), Srv.reposts.list()]).then(function (r) {
+        var paths = []; r[0].forEach(function (p) { (p.image_ids || []).forEach(function (i) { paths.push(i); }); });
+        return Promise.all(paths.map(function (p) { return sb.storage.from("media").download(p).then(function (x) { return blobToData(must(x)).then(function (d) { return { id: p, mime: "image/jpeg", data: d }; }); }); })).then(function (imgs) {
+          return { app: "마이피드", version: 1, exported_at: new Date().toISOString(), source: "server", posts: r[0], reposts: r[1], images: imgs };
+        });
+      });
+    },
+    importAll: function (o) {
+      if (!o || o.app !== "마이피드") return Promise.reject(new Error("마이피드 백업 파일이 아니에요."));
+      return Srv.posts.list().then(function (have) {
+        var keys = {}; have.forEach(function (p) { keys[p.created_at.slice(0, 19) + "|" + p.caption] = 1; });
+        var imgs = {}; (o.images || []).forEach(function (i) { imgs[i.id] = i; });
+        var np = 0, chain = Promise.resolve();
+        (o.posts || []).forEach(function (p) {
+          if (keys[String(p.created_at).slice(0, 19) + "|" + p.caption]) return;
+          chain = chain.then(function () {
+            return Promise.all((p.image_ids || []).map(function (id) { return imgs[id] ? dataToBlob(imgs[id].data).then(function (b) { return Srv.images.put(b); }) : null; })).then(function (ps) {
+              ps = ps.filter(Boolean);
+              return sb.from("posts").insert({ id: uuid(), topic: p.topic || "", caption: p.caption || "", image_paths: ps, created_at: p.created_at }).then(must);
+            }).then(function () { np++; });
+          });
+        });
+        var nr = 0;
+        return chain.then(function () {
+          var rows = (o.reposts || []).map(function (x) { return { feed_item_id: x.id, item: x.item, created_at: x.created_at }; });
+          nr = rows.length; return rows.length ? sb.from("reposts").upsert(rows, { onConflict: "user_id,feed_item_id" }).then(must) : null;
+        }).then(function () { return { posts: np, reposts: nr, images: (o.images || []).length }; });
+      });
+    }
+  };
+
+  function pick(area, fn) { return function () { var a = arguments; return (on() ? Srv : Idb)[area][fn].apply((on() ? Srv : Idb)[area], a); }; }
+  var Hybrid = {
+    get name() { return on() ? "서버(Supabase) · " + session.user.email : "기기 저장"; },
+    init: function () {
+      return Idb.init().then(function () { return sb.auth.getSession(); }).then(function (r) { session = r.data && r.data.session || null; }).catch(function () {});
+    },
+    posts: { list: pick("posts", "list"), add: pick("posts", "add"), remove: pick("posts", "remove") },
+    reposts: { list: pick("reposts", "list"), add: pick("reposts", "add"), remove: pick("reposts", "remove") },
+    images: { put: pick("images", "put"), url: pick("images", "url"), remove: pick("images", "remove") },
+    exportAll: function () { return (on() ? Srv : Idb).exportAll(); },
+    importAll: function (o) { return (on() ? Srv : Idb).importAll(o); },
+    auth: {
+      available: true,
+      user: function () { return on() ? session.user : null; },
+      sendCode: function (email) {
+        return sb.auth.signInWithOtp({ email: email.trim().toLowerCase(), options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname } }).then(must);
+      },
+      verifyCode: function (email, code) {
+        return sb.auth.verifyOtp({ email: email.trim().toLowerCase(), token: code.trim(), type: "email" }).then(must);
+      },
+      signOut: function () { return sb.auth.signOut().then(function () { session = null; }); },
+      onChange: function (cb) { listeners.push(cb); },
+      /* 이 기기(IndexedDB)에 있던 게시물·리포스트·사진을 서버로 옮김 */
+      syncLocal: function () {
+        if (!on()) return Promise.reject(new Error("먼저 로그인해 주세요."));
+        return Idb.exportAll().then(function (o) { return Srv.importAll(o); });
+      },
+      localCounts: function () { return Promise.all([Idb.posts.list(), Idb.reposts.list()]).then(function (r) { return { posts: r[0].length, reposts: r[1].length }; }); }
+    }
+  };
+  sb.auth.onAuthStateChange(function (ev, s) {
+    var before = session && session.user.id; session = s || null; var after = session && session.user.id;
+    if (before !== after) listeners.forEach(function (cb) { try { cb(ev); } catch (e) {} });
+  });
+  window.MyFeedStore = Hybrid;
+})();
