@@ -137,3 +137,13 @@ html{background:#ffffff}
 #gateForm .facebtn{display:block;margin:14px auto 0;border:1px solid var(--line);padding:9px 22px;border-radius:2px;font-size:14px}
 
 #splash .slogan{font-style:normal}
+
+/* splash photo background */
+#splash{background:#12100e;overflow:hidden}
+#splash::before{content:"";position:absolute;inset:-2%;background:url("icons/splash-bg.webp") 40% 50%/cover no-repeat;transform:scale(1.07);animation:splashKen 2.4s ease-out forwards;will-change:transform,filter}
+#splash::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 45%,rgba(255,214,160,.10),rgba(0,0,0,0) 60%);opacity:0;animation:splashGlow 2.4s ease-out forwards;pointer-events:none}
+@keyframes splashKen{from{transform:scale(1.07)}to{transform:scale(1.0)}}
+@keyframes splashGlow{from{opacity:0}to{opacity:1}}
+#splash .mark{position:relative;z-index:2;transform:translateY(-35vh)}
+#splash .mark span{color:#e6e2da;text-shadow:0 1px 14px rgba(0,0,0,.55)}
+#splash .slogan{color:#bdb9b1;text-shadow:0 1px 10px rgba(0,0,0,.6)}
