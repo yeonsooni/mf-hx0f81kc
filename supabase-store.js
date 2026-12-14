@@ -117,12 +117,6 @@
       signIn: function (email, password) {
         return sb.auth.signInWithPassword({ email: email.trim().toLowerCase(), password: password }).then(must).catch(function (e) { throw new Error(korErr(e)); });
       },
-      signUp: function (email, password) {
-        return sb.auth.signUp({ email: email.trim().toLowerCase(), password: password }).then(must).then(function (d) {
-          if (!d || !d.session) throw new Error("가입은 됐지만 바로 로그인되지 않았어요. 잠시 뒤 로그인해 보세요.");
-          return d;
-        }).catch(function (e) { throw new Error(korErr(e)); });
-      },
       signOut: function () { return sb.auth.signOut().then(function () { session = null; }); },
       onChange: function (cb) { listeners.push(cb); },
       /* 이 기기(IndexedDB)에 있던 게시물·리포스트·사진을 서버로 옮김 */

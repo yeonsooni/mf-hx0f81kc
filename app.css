@@ -1,7 +1,7 @@
 :root{color-scheme:light;--bg:#ffffff;--fg:#111111;--mute:#5c5c5c;--line:#d6d6d6;--tile:#f1f1f1;--tile2:#e6e6e6;--bar:#ffffffee;--sat:env(safe-area-inset-top);--sab:env(safe-area-inset-bottom)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR","Gothic A1",system-ui,sans-serif;font-size:15px;line-height:1.55;-webkit-text-size-adjust:100%}
-body{overscroll-behavior-y:none}
+html,body{margin:0;touch-action:manipulation;color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR","Gothic A1",system-ui,sans-serif;font-size:15px;line-height:1.55;-webkit-text-size-adjust:100%}
+body{overscroll-behavior-y:none;background:var(--bg);min-height:100vh}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 a{color:inherit}
 svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
@@ -168,3 +168,21 @@ html{background:#ffffff}
 #splash .wrap .slogan .l2{font-family:Georgia,'Times New Roman',serif;font-style:italic;font-weight:400;font-size:16px;letter-spacing:.03em}
 
 .authbox .linkbtn{display:block;margin:12px auto 0;color:var(--mute);font-size:13px;text-decoration:underline;text-underline-offset:3px}
+
+/* ---- v6: 입력 확대 방지, 어두운 상단, 번역 토글 ---- */
+input,textarea,select{font-size:16px!important}
+*{touch-action:manipulation}
+#top{background:#111111;color:#ffffff;-webkit-backdrop-filter:none;backdrop-filter:none;border-bottom:1px solid #2b2b2b}
+#top h1{color:#ffffff}
+#top .pill{border-color:#444444;color:#bdbdbd}
+#top .pill.on{border-color:#ffffff;color:#ffffff}
+.stories{background:#111111;border-bottom:1px solid #2b2b2b}
+.story .ring{border:2px solid transparent}
+.story.new .ring{border:2px solid #6b6b6b}
+.story.on .ring{border:2px solid #ffffff;background:transparent}
+.story .in{background:#2b2b2b;color:#ffffff}
+.story.on .in{background:#2b2b2b;color:#ffffff}
+.story .nm{color:#a8a8a8}
+.story.on .nm{color:#ffffff}
+.cap .tog{margin-top:6px}
+.cap .tog button{color:var(--mute);font-size:12px;text-decoration:underline;text-underline-offset:3px;padding:2px 0}

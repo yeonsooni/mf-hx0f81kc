@@ -102,7 +102,8 @@ function cardHTML(it, opts) {
       var long = summary.length > 150 && !opts.full && it.kind !== "card";
       h += '<p class="' + (long ? "clamp" : "") + '">' + esc(summary) + '</p>' + (long ? '<button class="more" data-act="more">더 보기</button>' : '');
     }
-    if (it.url) h += '<a class="src" href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer">원문 보기 ↗</a>';
+    if (it.title_ko || it.summary_ko) h += '<div class="tog"><button data-act="orig" data-id="' + esc(it.id) + '">원문 보기</button></div>';
+    if (it.url) h += '<a class="src" href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer">출처 열기 ↗</a>';
   }
   return h + '</div></article>';
 }
@@ -152,7 +153,7 @@ function renderSearch() {
         return '<div class="grp"><h3>' + esc(g.name) + '</h3><div class="chips">' + g.topics.map(function (t) { return '<button class="chip" data-act="goto" data-topic="' + t.id + '">' + esc(t.name) + '<small>' + (cnt[t.id] || 0) + '</small></button>'; }).join("") + '</div></div>';
       }).join("");
     } else {
-      var hits = all.filter(function (i) { return ((i.title_ko || i.title || "") + " " + (i.summary_ko || i.summary || "") + " " + i.source + " " + topicName(i.topic)).toLowerCase().indexOf(q) >= 0; }).slice(0, 30);
+      var hits = all.filter(function (i) { return ((i.title_ko || "") + " " + (i.title || "") + " " + (i.summary_ko || "") + " " + (i.summary || "") + " " + i.source + " " + topicName(i.topic)).toLowerCase().indexOf(q) >= 0; }).slice(0, 30);
       R.innerHTML = hits.length ? hits.map(function (i) { return cardHTML(i); }).join("") : '<div class="empty">검색 결과가 없어요.</div>';
       wireCarousels(R);
     }
@@ -200,13 +201,10 @@ function authBlock() {
   var a = store.auth; if (!a) return '';
   var u = a.user();
   if (u) return '<div class="authbox"><span>● 서버에 자동 저장 중 · ' + esc(u.email) + '</span></div>';
-  var signup = st.authMode === "signup";
-  return '<div class="authbox"><p><b>' + (signup ? "처음 가입하기" : "로그인") + '</b><br><small>' + (signup ? "목사님 이메일과 새로 정할 비밀번호(6자 이상)를 입력해 주세요. 가입은 한 번만 하면 돼요." : "로그인하면 게시물과 리포스트가 서버에 자동 저장돼요. 이 기기에서는 한 번만 로그인하면 됩니다.") + '</small></p>' +
+  return '<div class="authbox"><p><b>로그인</b><br><small>로그인하면 게시물과 리포스트가 서버에 자동 저장돼요. 이 기기에서는 한 번만 로그인하면 됩니다.</small></p>' +
     '<input id="authEmail" type="email" autocapitalize="off" autocomplete="email" placeholder="이메일" value="' + esc(st.authEmail || "") + '">' +
-    '<input id="authPass" type="password" autocomplete="' + (signup ? "new-password" : "current-password") + '" placeholder="비밀번호' + (signup ? " (6자 이상)" : "") + '">' +
-    (signup ? '<input id="authPass2" type="password" autocomplete="new-password" placeholder="비밀번호 한 번 더">' : '') +
-    '<div class="row"><button class="btn solid" data-act="' + (signup ? "auth-signup" : "auth-login") + '">' + (signup ? "가입하고 시작하기" : "로그인") + '</button></div>' +
-    '<button class="linkbtn" data-act="auth-mode">' + (signup ? "이미 가입했어요 · 로그인" : "처음이면 가입") + '</button></div>';
+    '<input id="authPass" type="password" autocomplete="current-password" placeholder="비밀번호">' +
+    '<div class="row"><button class="btn solid" data-act="auth-login">로그인</button></div></div>';
 }
 function tileHTML(kind, x) {
   var it = kind === "posts" ? ownToItem(x) : x.item, img = kind === "posts" ? (it.images && it.images[0]) : it.image, multi = kind === "posts" && it.images && it.images.length > 1;
@@ -252,6 +250,16 @@ function doExport() {
 }
 
 /* ---------- 이벤트 ---------- */
+function toggleOrig(b) {
+  var id = b.dataset.id, art = b.closest(".post");
+  var it = feedItems.filter(function (f) { return f.id === id; })[0] || (reps.filter(function (r) { return r.id === id; })[0] || {}).item;
+  if (!it || !art) return;
+  var showOrig = art.dataset.orig !== "1"; art.dataset.orig = showOrig ? "1" : "0";
+  var t = art.querySelector(".cap .ttl"), p = art.querySelector(".cap p");
+  if (t) t.textContent = showOrig ? it.title : (it.title_ko || it.title);
+  if (p) p.textContent = showOrig ? it.summary : (it.summary_ko || it.summary);
+  b.textContent = showOrig ? "번역 보기" : "원문 보기";
+}
 function toggleRepost(id) {
   var item = feedItems.filter(function (f) { return f.id === id; })[0] || (reps.filter(function (r) { return r.id === id; })[0] || {}).item;
   if (!item) return;
@@ -267,6 +275,7 @@ document.addEventListener("click", function (e) {
   if (a === "story") { st.topic = b.dataset.topic || null; st.newOnly = false; renderHome(); window.scrollTo(0, 0); }
   else if (a === "goto") { st.topic = b.dataset.topic; st.newOnly = false; setTab("home"); }
   else if (a === "repost") toggleRepost(b.dataset.id);
+  else if (a === "orig") toggleOrig(b);
   else if (a === "more") { var p = b.previousElementSibling; p.classList.remove("clamp"); b.remove(); }
   else if (a === "del") { if (confirm("이 게시물을 삭제할까요?")) store.posts.remove(b.dataset.id).then(loadOwn).then(function () { closeOverlay(); toast("삭제했어요"); }); }
   else if (a === "open") openDetail(b.dataset.kind, b.dataset.id);
@@ -277,19 +286,13 @@ document.addEventListener("click", function (e) {
   else if (a === "settings") { openOverlay("설정 · 백업", settingsHTML()); var im = $("#imp"); if (im) im.addEventListener("change", function (ev) { var f = ev.target.files[0]; if (!f) return; f.text().then(function (t) { return store.importAll(JSON.parse(t)); }).then(function (r) { return loadOwn().then(function () { toast("불러왔어요: 게시물 " + r.posts + " · 리포스트 " + r.reposts); }); }).catch(function (er) { toast(er.message); }); }); }
   else if (a === "export") doExport();
   else if (a === "persist") { (navigator.storage && navigator.storage.persist ? navigator.storage.persist() : Promise.resolve(false)).then(function (ok) { toast(ok ? "보호 요청이 허용됐어요" : "허용되지 않았어요 (홈 화면에 추가하면 더 안전해요)"); }); }
-  else if (a === "auth-mode") { st.authEmail = ($("#authEmail") || {}).value || st.authEmail || ""; st.authMode = st.authMode === "signup" ? "login" : "signup"; render(); }
-  else if (a === "auth-login" || a === "auth-signup") {
+  else if (a === "auth-login") {
     var em = ($("#authEmail").value || "").trim(), pw = ($("#authPass") || {}).value || "";
     st.authEmail = em;
     if (!em) return toast("이메일을 입력해 주세요");
     if (!pw) return toast("비밀번호를 입력해 주세요");
-    if (a === "auth-signup") {
-      if (pw.length < 6) return toast("비밀번호는 6자 이상으로 정해 주세요");
-      if (pw !== (($("#authPass2") || {}).value || "")) return toast("두 비밀번호가 서로 달라요");
-    }
     b.disabled = true;
-    var signupMode = a === "auth-signup";
-    (signupMode ? store.auth.signUp(em, pw) : store.auth.signIn(em, pw)).then(function () { st.authMode = null; return loadOwn(); }).then(function () { render(); toast(signupMode ? "가입됐어요. 이제 서버에 자동 저장돼요" : "로그인됐어요"); return store.auth.localCounts(); }).then(function (c) { if (c && c.posts + c.reposts > 0) toast("이 기기에 저장된 " + c.posts + "개 글 · " + c.reposts + "개 리포스트는 설정에서 서버로 옮길 수 있어요"); }).catch(function (er) { b.disabled = false; toast(er.message); });
+    store.auth.signIn(em, pw).then(function () { return loadOwn(); }).then(function () { render(); toast("로그인됐어요"); return store.auth.localCounts(); }).then(function (c) { if (c && c.posts + c.reposts > 0) toast("이 기기에 저장된 " + c.posts + "개 글 · " + c.reposts + "개 리포스트는 설정에서 서버로 옮길 수 있어요"); }).catch(function (er) { b.disabled = false; toast(er.message); });
   }
   else if (a === "auth-out") { store.auth.signOut().then(function () { return loadOwn(); }).then(function () { closeOverlay(); toast("로그아웃했어요"); }); }
   else if (a === "auth-sync") { toast("서버로 옮기는 중…"); store.auth.syncLocal().then(function (r) { return loadOwn().then(function () { toast("옮겼어요: 게시물 " + r.posts + " · 리포스트 " + r.reposts); render(); }); }).catch(function (er) { toast("실패: " + er.message); }); }
