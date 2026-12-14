@@ -76,7 +76,7 @@ function homeItems() {
 /* ---------- 카드 ---------- */
 function cardHTML(it, opts) {
   opts = opts || {};
-  var tn = topicName(it.topic), title = it.title_ko || it.title, summary = it.summary_ko || it.summary;
+  var tn = topicName(it.topic), title = it.title_ex || it.title_ko || it.title, summary = it.body_ex || it.summary_ko || it.summary, ex = !!it.body_ex;
   var init = (it.source || "?").replace(/^YouTube · /, "").trim().charAt(0).toUpperCase();
   var h = '<article class="post" data-id="' + esc(it.id) + '">';
   h += '<div class="ph"><div class="av">' + esc(init) + '</div><div class="t"><b>' + esc(it.source) + (isNew(it) ? '<i class="new-dot" title="새 글"></i>' : '') + '</b><small>' + esc(tn) + '</small></div><time>' + ago(it.published_at) + '</time></div>';
@@ -97,12 +97,13 @@ function cardHTML(it, opts) {
   h += '</div><div class="cap">';
   if (it.own) { if (summary) h += '<p><b class="ttl">연섭</b> ' + esc(summary) + '</p>'; }
   else {
+    if (ex) h += '<span class="extag">쉽게 풀어보기</span>';
     if (it.kind !== "card" && title) h += '<div class="ttl">' + esc(title) + '</div>';
     if (summary) {
-      var long = summary.length > 150 && !opts.full && it.kind !== "card";
+      var long = summary.length > 150 && !opts.full && it.kind !== "card" && !ex;
       h += '<p class="' + (long ? "clamp" : "") + '">' + esc(summary) + '</p>' + (long ? '<button class="more" data-act="more">더 보기</button>' : '');
     }
-    if (it.title_ko || it.summary_ko) h += '<div class="tog"><button data-act="orig" data-id="' + esc(it.id) + '">원문 보기</button></div>';
+    if (it.title_ko || it.summary_ko || it.body_ex) h += '<div class="tog"><button data-act="orig" data-id="' + esc(it.id) + '">원문 보기</button></div>';
     if (it.url) h += '<a class="src" href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer">출처 열기 ↗</a>';
   }
   return h + '</div></article>';
@@ -153,7 +154,7 @@ function renderSearch() {
         return '<div class="grp"><h3>' + esc(g.name) + '</h3><div class="chips">' + g.topics.map(function (t) { return '<button class="chip" data-act="goto" data-topic="' + t.id + '">' + esc(t.name) + '<small>' + (cnt[t.id] || 0) + '</small></button>'; }).join("") + '</div></div>';
       }).join("");
     } else {
-      var hits = all.filter(function (i) { return ((i.title_ko || "") + " " + (i.title || "") + " " + (i.summary_ko || "") + " " + (i.summary || "") + " " + i.source + " " + topicName(i.topic)).toLowerCase().indexOf(q) >= 0; }).slice(0, 30);
+      var hits = all.filter(function (i) { return ((i.title_ex || "") + " " + (i.body_ex || "") + " " + (i.title_ko || "") + " " + (i.title || "") + " " + (i.summary_ko || "") + " " + (i.summary || "") + " " + i.source + " " + topicName(i.topic)).toLowerCase().indexOf(q) >= 0; }).slice(0, 30);
       R.innerHTML = hits.length ? hits.map(function (i) { return cardHTML(i); }).join("") : '<div class="empty">검색 결과가 없어요.</div>';
       wireCarousels(R);
     }
@@ -255,9 +256,10 @@ function toggleOrig(b) {
   var it = feedItems.filter(function (f) { return f.id === id; })[0] || (reps.filter(function (r) { return r.id === id; })[0] || {}).item;
   if (!it || !art) return;
   var showOrig = art.dataset.orig !== "1"; art.dataset.orig = showOrig ? "1" : "0";
-  var t = art.querySelector(".cap .ttl"), p = art.querySelector(".cap p");
-  if (t) t.textContent = showOrig ? it.title : (it.title_ko || it.title);
-  if (p) p.textContent = showOrig ? it.summary : (it.summary_ko || it.summary);
+  var t = art.querySelector(".cap .ttl"), p = art.querySelector(".cap p"), tg = art.querySelector(".cap .extag");
+  if (t) t.textContent = showOrig ? it.title : (it.title_ex || it.title_ko || it.title);
+  if (p) p.textContent = showOrig ? it.summary : (it.body_ex || it.summary_ko || it.summary);
+  if (tg) tg.hidden = showOrig;
   b.textContent = showOrig ? "번역 보기" : "원문 보기";
 }
 function toggleRepost(id) {

@@ -26,6 +26,7 @@
     "group": "music",
     "title": "…", "summary": "…",  // 원문 언어(ko/en/de) 그대로, 카드는 summary 가 본문(\n 줄바꿈)
     "title_ko": "…", "summary_ko": "…",  // 선택: 한국어 번역이 있을 때만
+    "title_ex": "…", "body_ex": "…",     // 선택: 쉽게 풀어보기 한국어 헤드라인·설명(3~5문장). 있으면 앱이 이것을 본문으로 보여 줌
     "source": "JazzTimes",
     "url": "https://…",            // 절대 URL (card 는 빈 문자열일 수 있음)
     "image": "https://…" | null,   // 절대 URL
