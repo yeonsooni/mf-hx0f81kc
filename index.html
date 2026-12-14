@@ -33,6 +33,7 @@
     <p id="gateMsg">목사님, 암호를 입력해 주세요.</p>
     <input id="gateInput" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="암호" enterkeyhint="go">
     <button type="submit">들어가기</button>
+    <button type="button" id="gateFace" class="facebtn" hidden>Face ID로 잠금 해제</button>
   </form>
 </div>
 
@@ -55,5 +56,6 @@
 <script src="vendor/supabase.js"></script>
 <script src="supabase-store.js"></script>
 <script src="app.js"></script>
+<script>if ("serviceWorker" in navigator) { window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); }); }</script>
 </body>
 </html>

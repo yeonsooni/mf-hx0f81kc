@@ -8,7 +8,7 @@ a{color:inherit}
 svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
 [hidden]{display:none!important}
 /* splash + gate */
-#splash,#gate{position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;align-items:center;justify-content:center;transition:opacity .35s}
+#splash,#gate{position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;align-items:center;justify-content:center;transition:opacity .2s}
 #splash.out{opacity:0;pointer-events:none}
 .mark{text-align:center}
 .mark span{white-space:nowrap;font-size:30px;font-weight:300;letter-spacing:.32em;margin-right:-.32em}
@@ -132,3 +132,5 @@ svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.5;stroke
 #splash .mark span{color:#cfcbc3;letter-spacing:.42em;margin-right:-.42em;font-weight:300}
 #splash .mark i{background:#8d8a84;opacity:.8}
 html{background:#161616}
+
+#gateForm .facebtn{display:block;margin:14px auto 0;border:1px solid var(--line);padding:9px 22px;border-radius:2px;font-size:14px}

@@ -231,6 +231,7 @@ function openDetail(kind, id) {
 function settingsHTML() {
   return '<div class="sheet"><h3>저장 위치</h3><p>' + esc(store.name) + (store.name === "기기 저장" ? " — 이 아이폰의 Safari 안에만 저장돼요. Safari 데이터를 지우면 사라지니 가끔 백업해 주세요." : "") + '</p>' +
     (store.auth ? '<h3>계정</h3><p>' + (store.auth.user() ? esc(store.auth.user().email) + ' 로 로그인됨' : '로그인하지 않음 (내 계정 탭에서 로그인)') + '</p>' + (store.auth.user() ? '<button class="btn" data-act="auth-sync">이 기기의 예전 데이터를 서버로 옮기기</button><div style="height:8px"></div><button class="btn" data-act="auth-out">로그아웃</button>' : '') : '') +
+    '<h3>잠금</h3><p>이 기기에서는 한 번 암호를 맞히면 계속 기억됩니다. Face ID를 켜면 다시 열 때 Face ID로만 풀립니다.</p><button class="btn" data-act="face-on">Face ID로 잠금 해제 켜기</button><div style="height:8px"></div><button class="btn" data-act="face-off">Face ID 끄기</button>' +
     '<h3>백업</h3><p>올린 게시물·사진·리포스트를 파일 하나로 내보내거나 다시 불러옵니다.</p><button class="btn solid" data-act="export">백업 내보내기</button><div style="height:8px"></div><label class="btn" style="display:block">백업 불러오기<input type="file" id="imp" accept="application/json,.json" hidden></label>' +
     '<h3>보호</h3><p>Safari가 저장 공간을 임의로 비우지 않도록 요청합니다.</p><button class="btn" data-act="persist">저장 공간 보호 요청</button>' +
     '<h3>피드 정보</h3><p>갱신: ' + esc(feed.generated_at.replace("T", " ").slice(0, 16)) + ' · 글 ' + feedItems.length + '개</p>' +
@@ -276,7 +277,9 @@ document.addEventListener("click", function (e) {
   else if (a === "auth-cancel") { st.authStage = null; render(); }
   else if (a === "auth-out") { store.auth.signOut().then(function () { return loadOwn(); }).then(function () { closeOverlay(); toast("로그아웃했어요"); }); }
   else if (a === "auth-sync") { toast("서버로 옮기는 중…"); store.auth.syncLocal().then(function (r) { return loadOwn().then(function () { toast("옮겼어요: 게시물 " + r.posts + " · 리포스트 " + r.reposts); render(); }); }).catch(function (er) { toast("실패: " + er.message); }); }
-  else if (a === "logout") { localStorage.removeItem("mf_pc"); location.reload(); }
+  else if (a === "face-on") { faceAvailable().then(function (ok) { if (!ok) return toast("이 기기·브라우저에서는 Face ID를 쓸 수 없어요"); return faceRegister().then(function (id) { return lockSet("faceCred", id); }).then(function () { toast("Face ID 잠금 해제를 켰어요"); }).catch(function () { toast("Face ID 설정을 취소했어요"); }); }); }
+  else if (a === "face-off") { lockDel("faceCred").then(function () { toast("Face ID 잠금 해제를 껐어요"); }); }
+  else if (a === "logout") { localStorage.removeItem("mf_pc"); Promise.all([lockDel("unlockKey"), lockDel("faceCred")]).then(function () { location.reload(); }); }
   else if (window.MyFeedExtraActions && window.MyFeedExtraActions[a]) window.MyFeedExtraActions[a](b, { render: render, loadOwn: loadOwn, toast: toast });
 });
 $("#newOnly").addEventListener("click", function () { st.newOnly = !st.newOnly; if (st.tab !== "home") setTab("home"); else renderHome(); });
@@ -294,8 +297,8 @@ document.querySelectorAll("#tabs button").forEach(function (b) { b.innerHTML = T
 /* ---------- 부팅 ---------- */
 var t0 = performance.now();
 function showApp() {
-  var wait = Math.max(0, 1000 - (performance.now() - t0));
-  setTimeout(function () { $("#gate").hidden = true; $("#app").hidden = false; render(); $("#splash").classList.add("out"); setTimeout(function () { $("#splash").remove(); }, 400); }, wait);
+  var wait = Math.max(0, 500 - (performance.now() - t0));
+  setTimeout(function () { $("#gate").hidden = true; $("#app").hidden = false; render(); $("#splash").classList.add("out"); setTimeout(function () { $("#splash").remove(); }, 220); }, wait);
 }
 function accept(f) {
   feed = f; GROUPS = f.groups; TOPIC = {}; f.groups.forEach(function (g) { g.topics.forEach(function (t) { TOPIC[t.id] = t; }); }); feedItems = f.items;
@@ -303,19 +306,109 @@ function accept(f) {
   if (!last) { prevVisit = now; localStorage.mf_prev = now; } else if (now - last > 30 * 60e3) { prevVisit = last; localStorage.mf_prev = last; }
   localStorage.mf_last = now;
 }
+/* ---------- 잠금 해제 기억 (IndexedDB, non-extractable CryptoKey) + Face ID ---------- */
+var lockdb = null, unlockKey = null, curEnv = null;
+function lockOpen() {
+  return new Promise(function (res, rej) {
+    var r = indexedDB.open("myfeed_lock", 1);
+    r.onupgradeneeded = function () { r.result.createObjectStore("kv"); };
+    r.onsuccess = function () { lockdb = r.result; res(); };
+    r.onerror = function () { rej(r.error); };
+  });
+}
+function lockGet(k) { return new Promise(function (res) { try { var q = lockdb.transaction("kv").objectStore("kv").get(k); q.onsuccess = function () { res(q.result); }; q.onerror = function () { res(undefined); }; } catch (e) { res(undefined); } }); }
+function lockSet(k, v) { return new Promise(function (res) { try { var t = lockdb.transaction("kv", "readwrite"); t.objectStore("kv").put(v, k); t.oncomplete = function () { res(true); }; t.onerror = function () { res(false); }; } catch (e) { res(false); } }); }
+function lockDel(k) { return new Promise(function (res) { try { var t = lockdb.transaction("kv", "readwrite"); t.objectStore("kv").delete(k); t.oncomplete = function () { res(true); }; t.onerror = function () { res(false); }; } catch (e) { res(false); } }); }
+function deriveKey(env, pw) {
+  var enc = new TextEncoder();
+  return crypto.subtle.importKey("raw", enc.encode(pw), "PBKDF2", false, ["deriveKey"]).then(function (km) {
+    return crypto.subtle.deriveKey({ name: "PBKDF2", salt: b2u(env.salt), iterations: env.iter, hash: "SHA-256" }, km, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  });
+}
+function decryptWithKey(env, key) {
+  return crypto.subtle.decrypt({ name: "AES-GCM", iv: b2u(env.iv) }, key, b2u(env.ct)).then(function (pt) { return JSON.parse(new TextDecoder().decode(pt)); });
+}
+function b64u(buf) { var a = new Uint8Array(buf), s = ""; for (var i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+function ub64u(s) { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return b2u(s); }
+var RP_ID = "yeonsooni.github.io";
+function faceAvailable() {
+  if (!window.PublicKeyCredential || !navigator.credentials || location.hostname !== RP_ID) return Promise.resolve(false);
+  if (!PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) return Promise.resolve(false);
+  return PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(function () { return false; });
+}
+function faceRegister() {
+  return navigator.credentials.create({ publicKey: {
+    challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { id: RP_ID, name: "MYFEED" },
+    user: { id: crypto.getRandomValues(new Uint8Array(16)), name: "myfeed", displayName: "MYFEED" },
+    pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+    authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "preferred" },
+    timeout: 60000, attestation: "none" } }).then(function (c) { return b64u(c.rawId); });
+}
+function faceVerify(credId) {
+  return navigator.credentials.get({ publicKey: {
+    challenge: crypto.getRandomValues(new Uint8Array(32)), rpId: RP_ID, userVerification: "required", timeout: 60000,
+    allowCredentials: [{ type: "public-key", id: ub64u(credId) }] } });
+}
+function showGate(msg, mode) {
+  $("#splash").classList.add("out"); var g = $("#gate"); g.hidden = false;
+  if (msg) $("#gateMsg").textContent = msg;
+  var fb = $("#gateFace"); if (fb) fb.hidden = mode !== "face";
+  if (mode !== "face") setTimeout(function () { $("#gateInput").focus(); }, 50);
+}
+function offerFace() {
+  return faceAvailable().then(function (ok) {
+    if (!ok) return;
+    return lockGet("faceCred").then(function (c) {
+      if (c) return;
+      setTimeout(function () {
+        if (!confirm("Face ID로 잠금 해제를 켤까요?\n다음부터 앱을 열 때 Face ID로만 풀립니다. 실패하면 암호를 입력하면 됩니다.")) return;
+        faceRegister().then(function (id) { return lockSet("faceCred", id); }).then(function () { toast("Face ID 잠금 해제를 켰어요"); })
+          .catch(function () { toast("Face ID를 켜지 못했어요. 다음에도 기억된 상태로 열려요"); });
+      }, 1200);
+    });
+  });
+}
+function unlocked(f, offer) {
+  accept(f); $("#splash").classList.remove("out"); showApp();
+  if (offer) offerFace();
+}
 function boot() {
-  store.init().then(function () { if (store.auth) store.auth.onChange(function () { loadOwn().then(function () { if (!$("#app").hidden) render(); }); }); }).then(loadOwn).then(function () { return fetch("feed.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error("feed " + r.status); return r.json(); }); }).then(function (env) {
-    var pc = localStorage.mf_pc;
-    function gate(msg) {
-      $("#splash").classList.add("out"); var g = $("#gate"); g.hidden = false; if (msg) $("#gateMsg").textContent = msg; $("#gateInput").focus();
-      $("#gateForm").onsubmit = function (ev) {
-        ev.preventDefault(); var v = $("#gateInput").value.trim(); if (!v) return;
-        decrypt(env, v).then(function (f) { localStorage.mf_pc = v; accept(f); $("#splash").classList.remove("out"); t0 = performance.now() - 700; showApp(); })
-          .catch(function () { $("#gateMsg").textContent = "암호가 맞지 않아요. 다시 입력해 주세요."; $("#gateInput").value = ""; });
-      };
+  store.init().then(function () { if (store.auth) store.auth.onChange(function () { loadOwn().then(function () { if (!$("#app").hidden) render(); }); }); }).then(loadOwn).then(lockOpen).then(function () {
+    return fetch("feed.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error("feed " + r.status); return r.json(); });
+  }).then(function (env) {
+    curEnv = env;
+    $("#gateForm").onsubmit = function (ev) {
+      ev.preventDefault(); var v = $("#gateInput").value.trim(); if (!v) return;
+      deriveKey(env, v).then(function (key) { return decryptWithKey(env, key).then(function (f) { return { key: key, f: f }; }); }).then(function (o) {
+        unlockKey = o.key; localStorage.removeItem("mf_pc");
+        return lockSet("unlockKey", o.key).then(function () { $("#gate").hidden = true; unlocked(o.f, true); });
+      }).catch(function () { $("#gateMsg").textContent = "암호가 맞지 않아요. 다시 입력해 주세요."; $("#gateInput").value = ""; });
+    };
+    $("#gateFace").onclick = tryFace;
+    function tryFace() {
+      return lockGet("faceCred").then(function (cred) {
+        if (!cred || !unlockKey) return showGate(null, "pass");
+        showGate("Face ID로 잠금 해제해 주세요.", "face");
+        return faceVerify(cred).then(function () { return decryptWithKey(env, unlockKey); }).then(function (f) { $("#gate").hidden = true; unlocked(f, false); })
+          .catch(function () { showGate("Face ID로 풀지 못했어요. 암호를 입력해 주세요.", "pass"); });
+      });
     }
-    if (!pc) return gate();
-    decrypt(env, pc).then(function (f) { accept(f); showApp(); }).catch(function () { localStorage.removeItem("mf_pc"); gate("암호가 바뀐 것 같아요. 다시 입력해 주세요."); });
+    return lockGet("unlockKey").then(function (k) {
+      var legacy = localStorage.mf_pc;
+      if (!k && legacy) {
+        return deriveKey(env, legacy).then(function (key) { return decryptWithKey(env, key).then(function () { unlockKey = key; return lockSet("unlockKey", key); }); })
+          .then(function () { localStorage.removeItem("mf_pc"); }).catch(function () { localStorage.removeItem("mf_pc"); });
+      }
+      if (k) unlockKey = k;
+    }).then(function () {
+      if (!unlockKey) return showGate(null, "pass");
+      return decryptWithKey(env, unlockKey).then(function (f) {
+        return lockGet("faceCred").then(function (cred) {
+          if (cred) return tryFace();
+          unlocked(f, false);
+        });
+      }).catch(function () { unlockKey = null; lockDel("unlockKey"); lockDel("faceCred"); showGate("암호가 바뀐 것 같아요. 다시 입력해 주세요.", "pass"); });
+    });
   }).catch(function (e) { $("#splash").classList.add("out"); var g = $("#gate"); g.hidden = false; g.innerHTML = '<p style="color:var(--mute);text-align:center;padding:0 30px">피드를 불러오지 못했어요.<br>인터넷 연결을 확인하고 다시 열어 주세요.<br><small>' + esc(e.message) + '</small></p>'; });
 }
 boot();
