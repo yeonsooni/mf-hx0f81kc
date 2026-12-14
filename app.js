@@ -1,0 +1,309 @@
+(function () {
+"use strict";
+var store = window.MyFeedStore;
+var $ = function (s, r) { return (r || document).querySelector(s); };
+var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+var I = function (d) { return '<svg viewBox="0 0 24 24">' + d + '</svg>'; };
+var ICON = {
+  home: I('<path d="M3.5 11 12 3.8l8.5 7.2V20a.5.5 0 0 1-.5.5h-5v-6h-6v6H4a.5.5 0 0 1-.5-.5z"/>'),
+  search: I('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>'),
+  plus: I('<rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><path d="M12 8v8M8 12h8"/>'),
+  user: I('<circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c1-4 4-5.5 7.5-5.5s6.5 1.5 7.5 5.5"/>'),
+  repost: I('<path d="M17 3.5 20.5 7 17 10.5"/><path d="M3.5 11V9.5A2.5 2.5 0 0 1 6 7h14.5"/><path d="M7 20.5 3.5 17 7 13.5"/><path d="M20.5 13v1.5A2.5 2.5 0 0 1 18 17H3.5"/>'),
+  link: I('<path d="M14 4h6v6"/><path d="M20 4 10.5 13.5"/><path d="M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/>'),
+  back: I('<path d="m15 5-7 7 7 7"/>'),
+  gear: I('<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>'),
+  trash: I('<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/>'),
+  grid: I('<rect x="4" y="4" width="7" height="7"/><rect x="13" y="4" width="7" height="7"/><rect x="4" y="13" width="7" height="7"/><rect x="13" y="13" width="7" height="7"/>'),
+  multi: I('<rect x="8" y="3.5" width="12.5" height="12.5" rx="2"/><path d="M4.5 8v10a2 2 0 0 0 2 2h10"/>')
+};
+var feed = null, TOPIC = {}, GROUPS = [], feedItems = [], own = [], reps = [], repSet = {}, ownUrls = {};
+var st = { tab: "home", topic: null, newOnly: false, q: "", ptab: "posts", draft: { files: [], topic: "", caption: "" }, scroll: {} };
+var prevVisit = 0;
+
+/* ---------- util ---------- */
+function toast(m) { var t = $("#toast"); t.textContent = m; t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(function () { t.hidden = true; }, 2200); }
+function ago(iso) {
+  var d = new Date(iso), s = (Date.now() - d.getTime()) / 1000;
+  if (s < 90) return "방금"; if (s < 3600) return Math.floor(s / 60) + "분 전"; if (s < 86400) return Math.floor(s / 3600) + "시간 전";
+  if (s < 86400 * 7) return Math.floor(s / 86400) + "일 전"; return (d.getMonth() + 1) + "월 " + d.getDate() + "일";
+}
+function b2u(b) { var s = atob(b), a = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; }
+function decrypt(env, pw) {
+  var enc = new TextEncoder();
+  return crypto.subtle.importKey("raw", enc.encode(pw), "PBKDF2", false, ["deriveKey"]).then(function (km) {
+    return crypto.subtle.deriveKey({ name: "PBKDF2", salt: b2u(env.salt), iterations: env.iter, hash: "SHA-256" }, km, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  }).then(function (key) { return crypto.subtle.decrypt({ name: "AES-GCM", iv: b2u(env.iv) }, key, b2u(env.ct)); })
+    .then(function (pt) { return JSON.parse(new TextDecoder().decode(pt)); });
+}
+function compress(file, max, q) {
+  max = max || 1600; q = q || 0.82;
+  return new Promise(function (res, rej) {
+    var u = URL.createObjectURL(file), im = new Image();
+    im.onload = function () {
+      var w = im.naturalWidth, h = im.naturalHeight, s = Math.min(1, max / Math.max(w, h)); w = Math.round(w * s); h = Math.round(h * s);
+      var c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").drawImage(im, 0, 0, w, h);
+      c.toBlob(function (b) { URL.revokeObjectURL(u); b ? res(b) : rej(new Error("변환 실패")); }, "image/jpeg", q);
+    };
+    im.onerror = function () { URL.revokeObjectURL(u); rej(new Error("사진을 열 수 없어요")); };
+    im.src = u;
+  });
+}
+function topicName(slug) { return slug && TOPIC[slug] ? TOPIC[slug].name : "내 글"; }
+function isNew(it) { return !it.own && it.added_at && new Date(it.added_at).getTime() > prevVisit; }
+
+/* ---------- 데이터 ---------- */
+function ownToItem(p) {
+  return { id: p.id, kind: "own", own: true, topic: p.topic || "", title: "", summary: p.caption || "", source: "연섭", url: "", image: null,
+    images: (p.image_ids || []).map(function (i) { return ownUrls[i]; }).filter(Boolean), published_at: p.created_at, raw: p };
+}
+function loadOwn() {
+  return Promise.all([store.posts.list(), store.reposts.list()]).then(function (r) {
+    own = r[0]; reps = r[1]; repSet = {}; reps.forEach(function (x) { repSet[x.id] = 1; });
+    var ids = []; own.forEach(function (p) { (p.image_ids || []).forEach(function (i) { ids.push(i); }); });
+    return Promise.all(ids.map(function (i) { return store.images.url(i).then(function (u) { ownUrls[i] = u; }); }));
+  });
+}
+function homeItems() {
+  var o = own.map(ownToItem), out = feedItems.slice();
+  o.forEach(function (p) {
+    var idx = out.findIndex(function (f) { return new Date(f.published_at) < new Date(p.published_at); });
+    if (idx < 0) out.push(p); else out.splice(idx, 0, p);
+  });
+  return out;
+}
+
+/* ---------- 카드 ---------- */
+function cardHTML(it, opts) {
+  opts = opts || {};
+  var tn = topicName(it.topic), title = it.title_ko || it.title, summary = it.summary_ko || it.summary;
+  var init = (it.source || "?").replace(/^YouTube · /, "").trim().charAt(0).toUpperCase();
+  var h = '<article class="post" data-id="' + esc(it.id) + '">';
+  h += '<div class="ph"><div class="av">' + esc(init) + '</div><div class="t"><b>' + esc(it.source) + (isNew(it) ? '<i class="new-dot" title="새 글"></i>' : '') + '</b><small>' + esc(tn) + '</small></div><time>' + ago(it.published_at) + '</time></div>';
+  if (it.own && it.images && it.images.length) {
+    if (it.images.length > 1) {
+      h += '<div class="media a11"><div class="carousel" style="height:100%">' + it.images.map(function (u) { return '<div><img src="' + u + '" alt=""></div>'; }).join("") + '</div><span class="count">1/' + it.images.length + '</span></div>';
+    } else h += '<div class="media a11"><img src="' + it.images[0] + '" alt=""></div>';
+  } else if (it.kind === "card" || (it.own && !(it.images && it.images.length))) {
+    h += '<div class="tile"><small>' + esc(tn) + '</small>' + (title ? '<strong>' + esc(title) + '</strong>' : '') + '</div>';
+  } else if (it.image) {
+    h += '<div class="media ' + (it.kind === "video" ? "a169" : "a43") + '"><img loading="lazy" referrerpolicy="no-referrer" src="' + esc(it.image) + '" alt="" onerror="this.parentNode.remove()"></div>';
+  }
+  h += '<div class="acts">';
+  if (!it.own) h += '<button data-act="repost" data-id="' + esc(it.id) + '" class="' + (repSet[it.id] ? "on" : "") + '" aria-label="리포스트">' + ICON.repost + '</button>';
+  if (it.url) h += '<a href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer" aria-label="원문 열기">' + ICON.link + '</a>';
+  h += '<span class="sp"></span>';
+  if (it.own) h += '<button data-act="del" data-id="' + esc(it.id) + '" aria-label="삭제">' + ICON.trash + '</button>';
+  h += '</div><div class="cap">';
+  if (it.own) { if (summary) h += '<p><b class="ttl">연섭</b> ' + esc(summary) + '</p>'; }
+  else {
+    if (it.kind !== "card" && title) h += '<div class="ttl">' + esc(title) + '</div>';
+    if (summary) {
+      var long = summary.length > 150 && !opts.full && it.kind !== "card";
+      h += '<p class="' + (long ? "clamp" : "") + '">' + esc(summary) + '</p>' + (long ? '<button class="more" data-act="more">더 보기</button>' : '');
+    }
+    if (it.url) h += '<a class="src" href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer">원문 보기 ↗</a>';
+  }
+  return h + '</div></article>';
+}
+
+/* ---------- 홈 ---------- */
+function storiesHTML(items) {
+  var cnt = {}, nw = {};
+  items.forEach(function (i) { cnt[i.topic] = (cnt[i.topic] || 0) + 1; if (isNew(i)) nw[i.topic] = 1; });
+  var h = '<div class="stories"><button class="story ' + (!st.topic ? "on" : "") + '" data-act="story" data-topic=""><div class="ring"><div class="in">전체</div></div><div class="nm">전체</div></button>';
+  GROUPS.forEach(function (g) {
+    g.topics.forEach(function (t) {
+      if (!cnt[t.id]) return;
+      h += '<button class="story ' + (st.topic === t.id ? "on" : nw[t.id] ? "new" : "") + '" data-act="story" data-topic="' + t.id + '"><div class="ring"><div class="in">' + esc(t.short) + '</div></div><div class="nm">' + esc(t.name) + '</div></button>';
+    });
+  });
+  return h + '</div>';
+}
+function renderHome() {
+  var all = homeItems(), list = all.filter(function (i) { return (!st.topic || i.topic === st.topic) && (!st.newOnly || isNew(i)); });
+  var nNew = all.filter(isNew).length, pill = $("#newOnly");
+  pill.hidden = !nNew; pill.textContent = "새 글 " + nNew; pill.className = "pill" + (st.newOnly ? " on" : "");
+  var v = $("#view"); v.innerHTML = storiesHTML(all) + '<div id="list"></div><div id="sentinel"></div>';
+  var n = 0, L = $("#list");
+  if (!list.length) { L.innerHTML = '<div class="empty">보여 드릴 글이 아직 없어요.</div>'; return; }
+  function more() { var chunk = list.slice(n, n + 8); n += chunk.length; L.insertAdjacentHTML("beforeend", chunk.map(function (i) { return cardHTML(i); }).join("")); wireCarousels(L); }
+  more();
+  var io = new IntersectionObserver(function (e) { if (e[0].isIntersecting && n < list.length) more(); }, { rootMargin: "800px" });
+  io.observe($("#sentinel"));
+  var s = $(".story.on"); if (s && st.topic) s.scrollIntoView({ inline: "center", block: "nearest" });
+}
+function wireCarousels(root) {
+  root.querySelectorAll(".carousel:not([data-w])").forEach(function (c) {
+    c.setAttribute("data-w", 1);
+    c.addEventListener("scroll", function () { var i = Math.round(c.scrollLeft / c.clientWidth) + 1, k = c.parentNode.querySelector(".count"); if (k) k.textContent = i + "/" + c.children.length; });
+  });
+}
+
+/* ---------- 검색 ---------- */
+function renderSearch() {
+  var all = homeItems(), v = $("#view");
+  v.innerHTML = '<div class="searchbox"><input id="q" type="search" placeholder="주제·제목·출처 검색" value="' + esc(st.q) + '"></div><div id="sres"></div>';
+  function draw() {
+    var q = st.q.trim().toLowerCase(), R = $("#sres");
+    if (!q) {
+      var cnt = {}; all.forEach(function (i) { cnt[i.topic] = (cnt[i.topic] || 0) + 1; });
+      R.innerHTML = GROUPS.map(function (g) {
+        return '<div class="grp"><h3>' + esc(g.name) + '</h3><div class="chips">' + g.topics.map(function (t) { return '<button class="chip" data-act="goto" data-topic="' + t.id + '">' + esc(t.name) + '<small>' + (cnt[t.id] || 0) + '</small></button>'; }).join("") + '</div></div>';
+      }).join("");
+    } else {
+      var hits = all.filter(function (i) { return ((i.title_ko || i.title || "") + " " + (i.summary_ko || i.summary || "") + " " + i.source + " " + topicName(i.topic)).toLowerCase().indexOf(q) >= 0; }).slice(0, 30);
+      R.innerHTML = hits.length ? hits.map(function (i) { return cardHTML(i); }).join("") : '<div class="empty">검색 결과가 없어요.</div>';
+      wireCarousels(R);
+    }
+  }
+  $("#q").addEventListener("input", function (e) { st.q = e.target.value; draw(); });
+  draw();
+}
+
+/* ---------- 올리기 ---------- */
+function topicOptions(sel) {
+  return '<option value="">주제 없음 (내 글)</option>' + GROUPS.map(function (g) { return '<optgroup label="' + esc(g.name) + '">' + g.topics.map(function (t) { return '<option value="' + t.id + '"' + (sel === t.id ? " selected" : "") + '>' + esc(t.name) + '</option>'; }).join("") + '</optgroup>'; }).join("");
+}
+function renderCreate() {
+  var d = st.draft, v = $("#view");
+  v.innerHTML = '<div class="form"><h2>새 게시물</h2><div class="pick" id="pick">' +
+    '<label class="add"><input type="file" id="file" accept="image/*" multiple hidden>' + ICON.plus + '</label>' +
+    d.files.map(function (f, i) { return '<div class="th"><img src="' + f.url + '" alt=""><button data-act="rmfile" data-i="' + i + '">×</button></div>'; }).join("") + '</div>' +
+    '<textarea id="cap" placeholder="목사님, 오늘 남기고 싶은 생각을 적어 보세요">' + esc(d.caption) + '</textarea>' +
+    '<select id="tp">' + topicOptions(d.topic) + '</select>' +
+    '<button class="btn solid" id="post">올리기</button><p class="note">사진은 올리기 전에 자동으로 줄여서(긴 변 1600px) 저장해요. 저장 위치: ' + esc(store.name) + '. 내 계정 → 설정에서 백업할 수 있어요.</p></div>';
+  $("#file").addEventListener("change", function (e) {
+    var fs = Array.prototype.slice.call(e.target.files); if (!fs.length) return;
+    toast("사진을 줄이는 중…");
+    Promise.all(fs.map(function (f) { return compress(f); })).then(function (bs) {
+      bs.forEach(function (b) { d.files.push({ blob: b, url: URL.createObjectURL(b) }); });
+      d.caption = $("#cap").value; d.topic = $("#tp").value; renderCreate();
+    }).catch(function (err) { toast(err.message); });
+  });
+  $("#cap").addEventListener("input", function (e) { d.caption = e.target.value; });
+  $("#tp").addEventListener("change", function (e) { d.topic = e.target.value; });
+  $("#post").addEventListener("click", function () {
+    d.caption = $("#cap").value.trim();
+    if (!d.files.length && !d.caption) { toast("사진이나 글을 넣어 주세요"); return; }
+    $("#post").disabled = true;
+    Promise.all(d.files.map(function (f) { return store.images.put(f.blob); })).then(function (ids) {
+      return store.posts.add({ topic: d.topic, caption: d.caption, image_ids: ids });
+    }).then(function () { d.files.forEach(function (f) { URL.revokeObjectURL(f.url); }); st.draft = { files: [], topic: "", caption: "" }; return loadOwn(); })
+      .then(function () { toast("올렸어요"); st.topic = null; setTab("home"); })
+      .catch(function (err) { toast("저장 실패: " + err.message); $("#post").disabled = false; });
+  });
+}
+
+/* ---------- 내 계정 ---------- */
+function tileHTML(kind, x) {
+  var it = kind === "posts" ? ownToItem(x) : x.item, img = kind === "posts" ? (it.images && it.images[0]) : it.image, multi = kind === "posts" && it.images && it.images.length > 1;
+  var txt = kind === "posts" ? it.summary : (it.title_ko || it.title);
+  return '<button class="gt" data-act="open" data-kind="' + kind + '" data-id="' + esc(x.id) + '">' + (img ? '<img src="' + esc(img) + '" referrerpolicy="no-referrer" alt="" onerror="this.remove()">' : esc((txt || "").slice(0, 46))) + (multi ? '<span class="multi">' + ICON.multi + '</span>' : '') + '</button>';
+}
+function renderMe() {
+  var v = $("#view"), list = st.ptab === "posts" ? own : reps;
+  v.innerHTML = '<div class="prof"><div class="big">연섭</div><div class="stats"><div><b>' + own.length + '</b><span>게시물</span></div><div><b>' + reps.length + '</b><span>리포스트</span></div></div></div>' +
+    '<div class="pname"><b>연섭</b><div>마이피드 · 목사님의 관심사 모음</div></div>' +
+    '<div class="pbtns"><button class="btn" data-act="settings">설정 · 백업</button><button class="btn solid" data-act="newpost">새 게시물</button></div>' +
+    (st.authHTML ? st.authHTML : '') +
+    '<div class="ptabs"><button data-act="ptab" data-p="posts" class="' + (st.ptab === "posts" ? "on" : "") + '">내 게시물</button><button data-act="ptab" data-p="reposts" class="' + (st.ptab === "reposts" ? "on" : "") + '">리포스트</button></div>' +
+    (list.length ? '<div class="grid">' + list.map(function (x) { return tileHTML(st.ptab, x); }).join("") + '</div>' : '<div class="empty">' + (st.ptab === "posts" ? "아직 올린 게시물이 없어요.<br>가운데 + 탭에서 사진과 글을 올려 보세요." : "마음에 드는 카드의 ↻ 버튼을 누르면 여기에 모여요.") + '</div>');
+}
+
+/* ---------- 오버레이 ---------- */
+function openOverlay(title, body) {
+  var o = $("#overlay"); o.hidden = false; o.innerHTML = '<div class="bar"><button data-act="close" aria-label="뒤로">' + ICON.back + '</button><b>' + esc(title) + '</b></div>' + body; o.scrollTop = 0; wireCarousels(o);
+  history.pushState({ o: 1 }, "");
+}
+function closeOverlay(fromPop) { var o = $("#overlay"); if (o.hidden) return; o.hidden = true; o.innerHTML = ""; if (!fromPop && history.state && history.state.o) history.back(); render(); }
+function openDetail(kind, id) {
+  var it = kind === "posts" ? ownToItem(own.filter(function (p) { return p.id === id; })[0]) : reps.filter(function (r) { return r.id === id; })[0].item;
+  openOverlay(kind === "posts" ? "게시물" : "리포스트", cardHTML(it, { full: true }));
+}
+function settingsHTML() {
+  return '<div class="sheet"><h3>저장 위치</h3><p>' + esc(store.name) + (store.name === "기기 저장" ? " — 이 아이폰의 Safari 안에만 저장돼요. Safari 데이터를 지우면 사라지니 가끔 백업해 주세요." : "") + '</p>' +
+    '<h3>백업</h3><p>올린 게시물·사진·리포스트를 파일 하나로 내보내거나 다시 불러옵니다.</p><button class="btn solid" data-act="export">백업 내보내기</button><div style="height:8px"></div><label class="btn" style="display:block">백업 불러오기<input type="file" id="imp" accept="application/json,.json" hidden></label>' +
+    '<h3>보호</h3><p>Safari가 저장 공간을 임의로 비우지 않도록 요청합니다.</p><button class="btn" data-act="persist">저장 공간 보호 요청</button>' +
+    '<h3>피드 정보</h3><p>갱신: ' + esc(feed.generated_at.replace("T", " ").slice(0, 16)) + ' · 글 ' + feedItems.length + '개</p>' +
+    '<button class="btn" data-act="logout">암호 다시 입력</button></div>';
+}
+function doExport() {
+  store.exportAll().then(function (o) {
+    var json = JSON.stringify(o), name = "myfeed-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+    var file = new File([json], name, { type: "application/json" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file], title: "마이피드 백업" }).catch(function () {});
+    var a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  }).then(function () { toast("백업 파일을 만들었어요"); }).catch(function (e) { toast("백업 실패: " + e.message); });
+}
+
+/* ---------- 이벤트 ---------- */
+function toggleRepost(id) {
+  var item = feedItems.filter(function (f) { return f.id === id; })[0] || (reps.filter(function (r) { return r.id === id; })[0] || {}).item;
+  if (!item) return;
+  var p = repSet[id] ? store.reposts.remove(id) : store.reposts.add(item);
+  p.then(function () { return loadOwn(); }).then(function () {
+    var on = !!repSet[id]; toast(on ? "리포스트에 담았어요" : "리포스트를 취소했어요");
+    document.querySelectorAll('button[data-act="repost"][data-id="' + id + '"]').forEach(function (b) { b.classList.toggle("on", on); });
+  }).catch(function (e) { toast("저장 실패: " + e.message); });
+}
+document.addEventListener("click", function (e) {
+  var b = e.target.closest("[data-act]"); if (!b) return;
+  var a = b.dataset.act;
+  if (a === "story") { st.topic = b.dataset.topic || null; st.newOnly = false; renderHome(); window.scrollTo(0, 0); }
+  else if (a === "goto") { st.topic = b.dataset.topic; st.newOnly = false; setTab("home"); }
+  else if (a === "repost") toggleRepost(b.dataset.id);
+  else if (a === "more") { var p = b.previousElementSibling; p.classList.remove("clamp"); b.remove(); }
+  else if (a === "del") { if (confirm("이 게시물을 삭제할까요?")) store.posts.remove(b.dataset.id).then(loadOwn).then(function () { closeOverlay(); toast("삭제했어요"); }); }
+  else if (a === "open") openDetail(b.dataset.kind, b.dataset.id);
+  else if (a === "close") closeOverlay();
+  else if (a === "ptab") { st.ptab = b.dataset.p; renderMe(); }
+  else if (a === "newpost") setTab("create");
+  else if (a === "rmfile") { var f = st.draft.files.splice(+b.dataset.i, 1)[0]; URL.revokeObjectURL(f.url); st.draft.caption = $("#cap").value; st.draft.topic = $("#tp").value; renderCreate(); }
+  else if (a === "settings") { openOverlay("설정 · 백업", settingsHTML()); var im = $("#imp"); if (im) im.addEventListener("change", function (ev) { var f = ev.target.files[0]; if (!f) return; f.text().then(function (t) { return store.importAll(JSON.parse(t)); }).then(function (r) { return loadOwn().then(function () { toast("불러왔어요: 게시물 " + r.posts + " · 리포스트 " + r.reposts); }); }).catch(function (er) { toast(er.message); }); }); }
+  else if (a === "export") doExport();
+  else if (a === "persist") { (navigator.storage && navigator.storage.persist ? navigator.storage.persist() : Promise.resolve(false)).then(function (ok) { toast(ok ? "보호 요청이 허용됐어요" : "허용되지 않았어요 (홈 화면에 추가하면 더 안전해요)"); }); }
+  else if (a === "logout") { localStorage.removeItem("mf_pc"); location.reload(); }
+  else if (window.MyFeedExtraActions && window.MyFeedExtraActions[a]) window.MyFeedExtraActions[a](b, { render: render, loadOwn: loadOwn, toast: toast });
+});
+$("#newOnly").addEventListener("click", function () { st.newOnly = !st.newOnly; if (st.tab !== "home") setTab("home"); else renderHome(); });
+$("#top h1").addEventListener("click", function () { st.topic = null; st.newOnly = false; setTab("home"); window.scrollTo(0, 0); });
+window.addEventListener("popstate", function () { closeOverlay(true); });
+
+var TABICON = { home: ICON.home, search: ICON.search, create: ICON.plus, me: ICON.user };
+function render() {
+  document.querySelectorAll("#tabs button").forEach(function (b) { b.classList.toggle("on", b.dataset.tab === st.tab); });
+  var fn = { home: renderHome, search: renderSearch, create: renderCreate, me: renderMe }[st.tab]; fn();
+}
+function setTab(t) { st.scroll[st.tab] = window.scrollY; st.tab = t; render(); window.scrollTo(0, t === "home" ? 0 : 0); }
+document.querySelectorAll("#tabs button").forEach(function (b) { b.innerHTML = TABICON[b.dataset.tab]; b.addEventListener("click", function () { if (b.dataset.tab === st.tab && !$("#overlay").hidden) closeOverlay(); setTab(b.dataset.tab); }); });
+
+/* ---------- 부팅 ---------- */
+var t0 = performance.now();
+function showApp() {
+  var wait = Math.max(0, 1000 - (performance.now() - t0));
+  setTimeout(function () { $("#gate").hidden = true; $("#app").hidden = false; render(); $("#splash").classList.add("out"); setTimeout(function () { $("#splash").remove(); }, 400); }, wait);
+}
+function accept(f) {
+  feed = f; GROUPS = f.groups; TOPIC = {}; f.groups.forEach(function (g) { g.topics.forEach(function (t) { TOPIC[t.id] = t; }); }); feedItems = f.items;
+  var now = Date.now(), last = +localStorage.mf_last || 0; prevVisit = +localStorage.mf_prev || 0;
+  if (!last) { prevVisit = now; localStorage.mf_prev = now; } else if (now - last > 30 * 60e3) { prevVisit = last; localStorage.mf_prev = last; }
+  localStorage.mf_last = now;
+}
+function boot() {
+  store.init().then(loadOwn).then(function () { return fetch("feed.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error("feed " + r.status); return r.json(); }); }).then(function (env) {
+    var pc = localStorage.mf_pc;
+    function gate(msg) {
+      $("#splash").classList.add("out"); var g = $("#gate"); g.hidden = false; if (msg) $("#gateMsg").textContent = msg; $("#gateInput").focus();
+      $("#gateForm").onsubmit = function (ev) {
+        ev.preventDefault(); var v = $("#gateInput").value.trim(); if (!v) return;
+        decrypt(env, v).then(function (f) { localStorage.mf_pc = v; accept(f); $("#splash").classList.remove("out"); t0 = performance.now() - 700; showApp(); })
+          .catch(function () { $("#gateMsg").textContent = "암호가 맞지 않아요. 다시 입력해 주세요."; $("#gateInput").value = ""; });
+      };
+    }
+    if (!pc) return gate();
+    decrypt(env, pc).then(function (f) { accept(f); showApp(); }).catch(function () { localStorage.removeItem("mf_pc"); gate("암호가 바뀐 것 같아요. 다시 입력해 주세요."); });
+  }).catch(function (e) { $("#splash").classList.add("out"); var g = $("#gate"); g.hidden = false; g.innerHTML = '<p style="color:var(--mute);text-align:center;padding:0 30px">피드를 불러오지 못했어요.<br>인터넷 연결을 확인하고 다시 열어 주세요.<br><small>' + esc(e.message) + '</small></p>'; });
+}
+boot();
+})();
