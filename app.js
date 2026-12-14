@@ -298,7 +298,7 @@ document.querySelectorAll("#tabs button").forEach(function (b) { b.innerHTML = T
 var t0 = performance.now();
 function showApp() {
   var wait = Math.max(0, 500 - (performance.now() - t0));
-  setTimeout(function () { $("#gate").hidden = true; $("#app").hidden = false; render(); $("#splash").classList.add("out"); setTimeout(function () { $("#splash").remove(); }, 220); }, wait);
+  setTimeout(function () { $("#gate").hidden = true; $("#app").hidden = false; render(); var s2 = $("#splash"); if (s2) { s2.classList.add("out"); setTimeout(function () { s2.remove(); }, 220); } }, wait);
 }
 function accept(f) {
   feed = f; GROUPS = f.groups; TOPIC = {}; f.groups.forEach(function (g) { g.topics.forEach(function (t) { TOPIC[t.id] = t; }); }); feedItems = f.items;
@@ -371,7 +371,7 @@ function offerFace() {
   });
 }
 function unlocked(f, offer) {
-  accept(f); $("#splash").classList.remove("out"); showApp();
+  accept(f); var sp = $("#splash"); if (sp) sp.classList.remove("out"); showApp();
   if (offer) offerFace();
 }
 function boot() {
