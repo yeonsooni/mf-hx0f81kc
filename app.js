@@ -249,7 +249,8 @@ function renderHome() {
   var n = 0, L = $("#list");
   if (!list.length) { L.innerHTML = '<div class="empty">보여 드릴 글이 아직 없어요.</div>'; return; }
   var today = ((feed && feed.generated_at) || "").slice(0, 10);
-  var tx = list.filter(function (i) { return i.body_ex && i.ex_date === today; }), rest = list.filter(function (i) { return !(i.body_ex && i.ex_date === today); });
+  var isTx = function (i) { return i.body_ex && i.ex_date === today && !wasSeen(i); };
+  var tx = list.filter(isTx).slice(0, 6), txIds = {}; tx.forEach(function (i) { txIds[i.id] = 1; }); var rest = list.filter(function (i) { return !txIds[i.id]; });
   var seq = tx.length ? [{ __h: "오늘의 풀이", sub: "쉽게 풀어보기", n: tx.length }].concat(tx, rest.length ? [{ __h: "피드", sub: "", n: rest.length }] : [], rest) : list;
   function more() { var chunk = seq.slice(n, n + 8); n += chunk.length; L.insertAdjacentHTML("beforeend", chunk.map(function (i) { return i.__h ? secHTML(i) : cardHTML(i); }).join("")); wireCarousels(L); watchSeen(L); }
   more();
@@ -594,9 +595,35 @@ document.querySelectorAll("#tabs button").forEach(function (b) { b.innerHTML = T
 /* ---------- 부팅 ---------- */
 var t0 = performance.now();
 function showApp() {
+  lastFeedFetch = Date.now();
   var wait = Math.max(0, 850 - (performance.now() - t0));
   setTimeout(function () { $("#gate").hidden = true; $("#app").hidden = false; render(); var s2 = $("#splash"); if (s2) { s2.classList.add("out"); setTimeout(function () { s2.remove(); }, 220); } }, wait);
 }
+/* ---------- 다시 열 때 피드 새로고침 (홈 화면 앱이 메모리에 남아 옛 피드를 계속 보여 주는 문제 방지) ---------- */
+var lastFeedFetch = Date.now(), refreshing = false;
+function refreshFeed(force) {
+  if (refreshing || !feed || $("#app").hidden) return;
+  if (!force && Date.now() - lastFeedFetch < 3 * 60e3) return;
+  refreshing = true;
+  fetch("feed.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error("feed " + r.status); return r.json(); }).then(function (f) {
+    lastFeedFetch = Date.now();
+    if (!f || !f.items || f.generated_at === feed.generated_at) return;
+    var have = {}; feedItems.forEach(function (x) { have[x.id] = 1; });
+    var fresh = f.items.filter(function (x) { return !have[x.id]; }).length;
+    var now = Date.now(), last = +localStorage.mf_last || 0;
+    if (last && now - last > 30 * 60e3) { prevVisit = last; localStorage.mf_prev = last; }
+    localStorage.mf_last = now;
+    feed = f; GROUPS = f.groups; TOPIC = {}; f.groups.forEach(function (g) { g.topics.forEach(function (t) { TOPIC[t.id] = t; }); }); feedItems = f.items;
+    var gt = new Date(f.generated_at).getTime(); feedItems.forEach(function (x) { if (gt && new Date(x.published_at).getTime() > gt) x.published_at = f.generated_at; });
+    if (st.tab === "home" && (window.scrollY || 0) < 80 && $("#overlay").hidden) { seenSnap = Object.assign({}, seenMap); shufN = 0; shuf = []; renderHome(); }
+    else if (fresh) { var nn = feedItems.filter(isNew).length; var pl = $("#newOnly"); pl.hidden = !nn; pl.textContent = "새 글 " + nn + "개"; toast("새 글이 " + fresh + "개 들어왔어요"); }
+  }).catch(function () {}).then(function () { refreshing = false; });
+}
+document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") refreshFeed(false); });
+window.addEventListener("pageshow", function (e) { if (e.persisted) refreshFeed(true); });
+window.addEventListener("online", function () { refreshFeed(true); });
+setInterval(function () { if (document.visibilityState === "visible") refreshFeed(false); }, 10 * 60e3);
+
 function accept(f) {
   feed = f; GROUPS = f.groups; TOPIC = {}; f.groups.forEach(function (g) { g.topics.forEach(function (t) { TOPIC[t.id] = t; }); }); feedItems = f.items; var gt = new Date(f.generated_at).getTime(); feedItems.forEach(function (x) { if (gt && new Date(x.published_at).getTime() > gt) x.published_at = f.generated_at; });
   var now = Date.now(), last = +localStorage.mf_last || 0; prevVisit = +localStorage.mf_prev || 0;
