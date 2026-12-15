@@ -124,6 +124,23 @@
         return sb.from("reactions").delete().eq("item_id", id).then(must);
       }
     },
+    profile: {
+      /* {display_name, bio, avatar_path} — 로그인 시 서버 profiles, 아니면 이 기기 */
+      get: function () {
+        var local = function () { try { return JSON.parse(localStorage.getItem("mf_profile") || "null"); } catch (e) { return null; } };
+        if (!on()) return Promise.resolve(local());
+        return sb.from("profiles").select("display_name,bio,avatar_path,tray").eq("user_id", uid()).maybeSingle().then(function (r) {
+          var d = must(r); if (d) { try { localStorage.setItem("mf_profile", JSON.stringify(d)); } catch (e) {} } return d || local();
+        }).catch(function () { return local(); });
+      },
+      save: function (p) {
+        var row = { display_name: (p.display_name || "").slice(0, 40), bio: (p.bio || "").slice(0, 300), avatar_path: p.avatar_path || null };
+        if (p.tray) row.tray = p.tray;
+        try { localStorage.setItem("mf_profile", JSON.stringify(row)); } catch (e) {}
+        if (!on()) return Promise.resolve(row);
+        return sb.from("profiles").upsert(Object.assign({ user_id: uid(), updated_at: new Date().toISOString() }, row), { onConflict: "user_id" }).then(must).then(function () { return row; });
+      }
+    },
     exportAll: function () { return (on() ? Srv : Idb).exportAll(); },
     importAll: function (o) { return (on() ? Srv : Idb).importAll(o); },
     auth: {

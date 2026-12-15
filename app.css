@@ -246,3 +246,55 @@ input,textarea,select{font-size:16px!important}
 .acts .rx svg{width:23px;height:23px}
 .acts .rx.on{color:#111111}
 .acts .rx.on svg{fill:#111111}
+
+/* ---- v11: 좌우 흔들림 방지 ---- */
+html,body{max-width:100%;overscroll-behavior-x:none}
+.stories,.carousel,.pick{touch-action:pan-x pan-y}
+img,video,svg,iframe{max-width:100%}
+.media,.media img,.tile,.post,main,#view,#list{max-width:100%}
+.cap,.cap p,.cap .ttl,.ph .t,p,li,a,small,b,strong{overflow-wrap:anywhere}
+#app,#view,#list{overflow-x:clip}
+
+/* ---- v12: 기사 본문 5~6줄 + 더 보기, 번역 준비 중 ---- */
+.cap p.clamp{-webkit-line-clamp:6}
+.cap p.clamp.x3{-webkit-line-clamp:3}
+.cap .tog.pend{font-size:12px;color:var(--mute);margin-top:4px}
+
+/* ---- v12: 프로필 사진·편집, 당겨서 섞기 ---- */
+.prof .big,.ph .av{overflow:hidden;padding:0}
+.prof .big img,.ph .av img{width:100%;height:100%;object-fit:cover;display:block;border-radius:50%}
+.prof .big{cursor:pointer}
+.pbio{white-space:normal}
+.pedit{padding:20px 16px;display:flex;flex-direction:column;gap:8px}
+.pedit .pav{width:96px;height:96px;border-radius:50%;align-self:center;border:1px solid var(--line);background:var(--tile);display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:18px}
+.pedit .pav img{width:100%;height:100%;object-fit:cover}
+.pedit .lnk{align-self:center;color:#3b6fd8;font-size:14px;margin-bottom:8px}
+.pedit label{font-size:13px;color:var(--mute);margin-top:6px}
+.pedit input,.pedit textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit;background:var(--bg);color:var(--fg);box-sizing:border-box}
+.pedit .btn{margin-top:14px}
+#latest{margin-top:4px}
+#ptr{position:fixed;top:calc(52px + var(--sat));left:50%;transform:translate(-50%,0);z-index:30;width:34px;height:34px;border-radius:50%;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity .15s}
+#ptr i{width:18px;height:18px;border-radius:50%;border:2px solid #ccc;border-top-color:#111;display:block}
+#ptr.ready i{border-top-color:#d33}
+#ptr.spin i{animation:ptrspin .7s linear infinite}
+@keyframes ptrspin{to{transform:rotate(360deg)}}
+
+/* ---- v12: 마이 트레이 ---- */
+.tray-h{display:flex;justify-content:space-between;align-items:center;padding:10px 16px 0;background:var(--bar);color:#fff}
+.tray-h b{font-size:13px;font-weight:600;letter-spacing:.04em}
+.tray-h button{font-size:12px;color:#cfcfcf;padding:2px 4px}
+.stories{padding-top:10px}
+.story{position:relative;width:66px}
+.story .in{background:#1c1c1c}
+.story .timg{width:100%;height:100%;object-fit:cover;display:block;border-radius:50%}
+.story .tfall{font-size:20px;color:#ece2d0}
+.story.on .in{background:#1c1c1c}
+.story.hid{opacity:.38}
+.stories.edit .story .ring{animation:traywob .3s ease-in-out infinite alternate}
+@keyframes traywob{from{transform:rotate(-1.5deg)}to{transform:rotate(1.5deg)}}
+.tminus{position:absolute;top:-2px;left:2px;width:22px;height:22px;border-radius:50%;background:#fff;color:#111;font-size:16px;line-height:21px;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.4);z-index:2}
+.story.hid .tminus{background:#6cc070;color:#fff}
+.story.add .in{background:#1c1c1c;border:1px dashed #777}
+.tplus{font-size:28px;color:#ddd;font-weight:300}
+.story{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.tray-h{background:#111111;color:#ffffff}.tray-h button{color:#cfcfcf}
