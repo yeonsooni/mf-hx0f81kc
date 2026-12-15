@@ -206,17 +206,52 @@ function storiesHTML(items) {
   return h + '</div>';
 }
 
+/* ---------- 본 글 기록 (localStorage mf_seen) ---------- */
+var seenMap = (function () { try { return JSON.parse(localStorage.getItem("mf_seen") || "{}") || {}; } catch (e) { return {}; } })();
+var seenSnap = Object.assign({}, seenMap);   // 이번 방문 시작 때의 기록으로 순서를 정함(보는 동안 순서가 바뀌지 않게)
+function seenSave() { try { var ks = Object.keys(seenMap); if (ks.length > 3000) { ks.sort(function (a, b) { return seenMap[a] - seenMap[b]; }).slice(0, ks.length - 3000).forEach(function (k) { delete seenMap[k]; }); } localStorage.setItem("mf_seen", JSON.stringify(seenMap)); } catch (e) {} }
+function wasSeen(it) { return !it.own && !!seenSnap[it.id]; }
+function mixTopics(list) {
+  var out = [], pool = list.slice();
+  while (pool.length) {
+    var pick = 0;
+    for (var i = 0; i < Math.min(pool.length, 12); i++) {
+      var t = pool[i].topic, bad = out.slice(-2).some(function (o) { return o.topic === t; });
+      if (!bad) { pick = i; break; }
+    }
+    out.push(pool.splice(pick, 1)[0]);
+  }
+  return out;
+}
+function freshOrder(list) {
+  var byNew = function (a, b) { return new Date(b.published_at) - new Date(a.published_at); };
+  var un = list.filter(function (i) { return !wasSeen(i); }).sort(byNew), sn = list.filter(wasSeen).sort(byNew);
+  return mixTopics(un).concat(mixTopics(sn));
+}
+var seenTimers = {}, seenIO = null;
+function watchSeen(root) {
+  if (!("IntersectionObserver" in window)) return;
+  if (!seenIO) seenIO = new IntersectionObserver(function (es) {
+    es.forEach(function (e) {
+      var id = e.target.dataset.id; if (!id) return;
+      var visOK = e.isIntersecting && e.intersectionRect.height >= Math.min(e.boundingClientRect.height * 0.5, window.innerHeight * 0.4); if (visOK) { if (!seenTimers[id]) seenTimers[id] = setTimeout(function () { delete seenTimers[id]; if (!seenMap[id]) { seenMap[id] = Date.now(); seenSave(); } }, 1000); }
+      else if (seenTimers[id]) { clearTimeout(seenTimers[id]); delete seenTimers[id]; }
+    });
+  }, { threshold: [0, 0.5] });
+  root.querySelectorAll(".post[data-id]:not([data-sw])").forEach(function (p) { p.setAttribute("data-sw", 1); seenIO.observe(p); });
+}
+
 function renderHome() {
-  var all = homeItems(), list = shuffled(all.filter(function (i) { return trayMatch(i, st.topic) && (!st.newOnly || isNew(i)); }));
+  var all = homeItems(), list = shuffled(freshOrder(all.filter(function (i) { return trayMatch(i, st.topic) && (!st.newOnly || isNew(i)); })));
   var nNew = all.filter(isNew).length, pill = $("#newOnly");
-  pill.hidden = !nNew; pill.textContent = "새 글 " + nNew; pill.className = "pill" + (st.newOnly ? " on" : "");
+  pill.hidden = !nNew; pill.textContent = "새 글 " + nNew + "개"; pill.className = "pill";
   var v = $("#view"); v.innerHTML = storiesHTML(all) + '<div id="list"></div><div id="sentinel"></div>';
   var n = 0, L = $("#list");
   if (!list.length) { L.innerHTML = '<div class="empty">보여 드릴 글이 아직 없어요.</div>'; return; }
   var today = ((feed && feed.generated_at) || "").slice(0, 10);
   var tx = list.filter(function (i) { return i.body_ex && i.ex_date === today; }), rest = list.filter(function (i) { return !(i.body_ex && i.ex_date === today); });
   var seq = tx.length ? [{ __h: "오늘의 풀이", sub: "쉽게 풀어보기", n: tx.length }].concat(tx, rest.length ? [{ __h: "피드", sub: "", n: rest.length }] : [], rest) : list;
-  function more() { var chunk = seq.slice(n, n + 8); n += chunk.length; L.insertAdjacentHTML("beforeend", chunk.map(function (i) { return i.__h ? secHTML(i) : cardHTML(i); }).join("")); wireCarousels(L); }
+  function more() { var chunk = seq.slice(n, n + 8); n += chunk.length; L.insertAdjacentHTML("beforeend", chunk.map(function (i) { return i.__h ? secHTML(i) : cardHTML(i); }).join("")); wireCarousels(L); watchSeen(L); }
   more();
   var io = new IntersectionObserver(function (e) { if (e[0].isIntersecting && n < seq.length) more(); }, { rootMargin: "800px" });
   io.observe($("#sentinel"));
@@ -383,7 +418,7 @@ function doShuffle() {
     if (k === undefined) return;
     out.push(by[k].shift()); last = k;
   });
-  shuf = out; shufN++;
+  shuf = out.filter(function (id) { return !seenSnap[id]; }).concat(out.filter(function (id) { return !!seenSnap[id]; })); shufN++;
 }
 function ptrEl() { var e = $("#ptr"); if (!e) { e = document.createElement("div"); e.id = "ptr"; e.innerHTML = '<i></i>'; document.body.appendChild(e); } return e; }
 document.addEventListener("touchstart", function (e) {
@@ -542,7 +577,7 @@ document.addEventListener("click", function (e) {
 $("#hdrNew").innerHTML = ICON.plus2; $("#hdrSaved").innerHTML = ICON.bookmark;
 $("#hdrNew").addEventListener("click", function () { closeSheet(); setTab("create"); });
 $("#hdrSaved").addEventListener("click", function () { closeSheet(); st.ptab = "reposts"; setTab("me"); });
-$("#newOnly").addEventListener("click", function () { st.newOnly = !st.newOnly; if (st.tab !== "home") setTab("home"); else renderHome(); });
+$("#newOnly").addEventListener("click", function () { st.newOnly = false; if (st.tab !== "home") setTab("home"); toTop(); });
 function toTop() { var y = window.scrollY || document.documentElement.scrollTop || 0; try { window.scrollTo({ top: 0, behavior: y > 2400 ? "auto" : "smooth" }); } catch (e) { window.scrollTo(0, 0); } }
 $("#top h1").addEventListener("click", function () { var wasHome = st.tab === "home" && !st.topic && !st.newOnly; st.topic = null; st.newOnly = false; setTab("home"); if (wasHome) toTop(); else window.scrollTo(0, 0); });
 window.addEventListener("popstate", function () { closeOverlay(true); });
