@@ -551,6 +551,7 @@ var TABICON = { home: ICON.home, search: ICON.search, create: ICON.plus, me: ICO
 function render() {
   document.querySelectorAll("#tabs button").forEach(function (b) { b.classList.toggle("on", b.dataset.tab === st.tab); });
   var fn = { home: renderHome, search: renderSearch, create: renderCreate, me: renderMe }[st.tab]; fn();
+  document.body.classList.toggle("me-dark", st.tab === "me");
 }
 function setTab(t) { st.scroll[st.tab] = window.scrollY; st.tab = t; render(); window.scrollTo(0, t === "home" ? 0 : 0); }
 document.querySelectorAll("#tabs button").forEach(function (b) { b.innerHTML = TABICON[b.dataset.tab]; b.addEventListener("click", function () { if (b.dataset.tab === st.tab && !$("#overlay").hidden) closeOverlay(); if (b.dataset.tab === "home" && st.tab === "home") { if (st.topic || st.newOnly) { st.topic = null; st.newOnly = false; renderHome(); } toTop(); return; } setTab(b.dataset.tab); }); });
