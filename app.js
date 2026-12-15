@@ -16,12 +16,24 @@ var ICON = {
   trash: I('<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/>'),
   grid: I('<rect x="4" y="4" width="7" height="7"/><rect x="13" y="4" width="7" height="7"/><rect x="4" y="13" width="7" height="7"/><rect x="13" y="13" width="7" height="7"/>'),
   share: I('<path d="M21 3.5 10.5 14"/><path d="M21 3.5 14.5 20.5l-4-6.5-6.5-4z"/>'),
+  like: I('<path d="M7 10.5v9.5H4.5a1 1 0 0 1-1-1v-7.5a1 1 0 0 1 1-1H7z"/><path d="M7 10.5 11 3.5a2 2 0 0 1 2 2V9h5.2a2 2 0 0 1 2 2.4l-1.2 6.5a2 2 0 0 1-2 1.6H7"/>'),
+  dislike: I('<path d="M17 13.5V4h2.5a1 1 0 0 1 1 1v7.5a1 1 0 0 1-1 1H17z"/><path d="M17 13.5 13 20.5a2 2 0 0 1-2-2V15H5.8a2 2 0 0 1-2-2.4l1.2-6.5a2 2 0 0 1 2-1.6H17"/>'),
   bookmark: I('<path d="M6.5 3.5h11a1 1 0 0 1 1 1V21l-6.5-4.6L5.5 21V4.5a1 1 0 0 1 1-1z"/>'),
   more: '<svg viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>',
   plus2: I('<path d="M12 4.5v15M4.5 12h15"/>'),
   multi: I('<rect x="8" y="3.5" width="12.5" height="12.5" rx="2"/><path d="M4.5 8v10a2 2 0 0 0 2 2h10"/>')
 };
 var feed = null, TOPIC = {}, GROUPS = [], feedItems = [], own = [], reps = [], repSet = {}, ownUrls = {};
+var react = {};   /* item_id -> 1(좋아요) | -1(싫어요) */
+try { react = JSON.parse(localStorage.getItem("mf_react") || "{}") || {}; } catch (e) { react = {}; }
+function reactSaveLocal() { try { localStorage.setItem("mf_react", JSON.stringify(react)); } catch (e) {} }
+function loadReactions() {
+  if (!store.reactions) return Promise.resolve();
+  return store.reactions.list().then(function (rows) {
+    if (!rows) return;
+    react = {}; rows.forEach(function (r) { react[r.item_id] = r.value; }); reactSaveLocal();
+  }).catch(function () {});
+}
 var st = { tab: "home", topic: null, newOnly: false, q: "", ptab: "posts", draft: { files: [], topic: "", caption: "" }, scroll: {} };
 var prevVisit = 0;
 
@@ -69,7 +81,7 @@ function loadOwn() {
   });
 }
 function homeItems() {
-  var o = own.map(ownToItem), out = feedItems.slice();
+  var o = own.map(ownToItem), out = feedItems.filter(function (f) { return react[f.id] !== -1; });
   o.forEach(function (p) {
     var idx = out.findIndex(function (f) { return new Date(f.published_at) < new Date(p.published_at); });
     if (idx < 0) out.push(p); else out.splice(idx, 0, p);
@@ -102,6 +114,8 @@ function cardHTML(it, opts) {
   if (!it.own) {
     h += '<button data-act="repost" data-id="' + esc(it.id) + '" class="' + (repSet[it.id] ? "on" : "") + '" aria-label="리포스트">' + ICON.repost + '</button>';
     h += '<button data-act="share" data-id="' + esc(it.id) + '" aria-label="공유">' + ICON.share + '</button>';
+    h += '<button data-act="like" data-id="' + esc(it.id) + '" class="rx' + (react[it.id] === 1 ? " on" : "") + '" aria-label="좋아요" aria-pressed="' + (react[it.id] === 1) + '">' + ICON.like + '</button>';
+    h += '<button data-act="dislike" data-id="' + esc(it.id) + '" class="rx' + (react[it.id] === -1 ? " on" : "") + '" aria-label="싫어요" aria-pressed="' + (react[it.id] === -1) + '">' + ICON.dislike + '</button>';
   }
   h += '<span class="sp"></span>';
   if (it.own) h += '<button data-act="del" data-id="' + esc(it.id) + '" aria-label="삭제">' + ICON.trash + '</button>';
@@ -277,6 +291,24 @@ function toggleOrig(b) {
   if (tg) tg.hidden = showOrig;
   b.textContent = showOrig ? "번역 보기" : "원문 보기";
 }
+function paintReact(id) {
+  document.querySelectorAll('button[data-act="like"][data-id="' + id + '"]').forEach(function (x) { var on = react[id] === 1; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on); });
+  document.querySelectorAll('button[data-act="dislike"][data-id="' + id + '"]').forEach(function (x) { var on = react[id] === -1; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on); });
+}
+function toggleReact(id, v) {
+  if (!store.auth || !store.auth.user()) { toast("내 계정 탭에서 로그인하면 좋아요·싫어요를 쓸 수 있어요"); return; }
+  var it = findItem(id); if (!it) return;
+  var prev = react[id], next = prev === v ? 0 : v;
+  if (next) react[id] = next; else delete react[id];
+  reactSaveLocal(); paintReact(id);
+  (next ? store.reactions.set(it, next) : store.reactions.remove(id)).then(function () {
+    if (next === -1) { toast("싫어요 · 이 글은 다시 보이지 않아요"); render(); }
+    else if (next === 1) toast("좋아요 · 비슷한 글을 더 보여 드릴게요");
+  }).catch(function (e) {
+    if (prev) react[id] = prev; else delete react[id];
+    reactSaveLocal(); paintReact(id); toast("저장하지 못했어요: " + e.message);
+  });
+}
 function toggleRepost(id) {
   var item = feedItems.filter(function (f) { return f.id === id; })[0] || (reps.filter(function (r) { return r.id === id; })[0] || {}).item;
   if (!item) return;
@@ -307,6 +339,7 @@ document.addEventListener("click", function (e) {
   if (a === "story") { st.topic = b.dataset.topic || null; st.newOnly = false; renderHome(); window.scrollTo(0, 0); }
   else if (a === "goto") { st.topic = b.dataset.topic; st.newOnly = false; setTab("home"); }
   else if (a === "repost") toggleRepost(b.dataset.id);
+  else if (a === "like" || a === "dislike") toggleReact(b.dataset.id, a === "like" ? 1 : -1);
   else if (a === "orig") toggleOrig(b);
   else if (a === "menu") openMenu(b.dataset.id);
   else if (a === "sheet-close") { }
@@ -439,7 +472,7 @@ function unlocked(f, offer) {
   if (offer) offerFace();
 }
 function boot() {
-  store.init().then(function () { if (store.auth) store.auth.onChange(function () { loadOwn().then(function () { if (!$("#app").hidden) render(); }); }); }).then(loadOwn).then(lockOpen).then(function () {
+  store.init().then(function () { if (store.auth) store.auth.onChange(function () { Promise.all([loadOwn(), loadReactions()]).then(function () { if (!$("#app").hidden) render(); }); }); }).then(loadReactions).then(loadOwn).then(lockOpen).then(function () {
     return fetch("feed.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error("feed " + r.status); return r.json(); });
   }).then(function (env) {
     curEnv = env;

@@ -240,3 +240,9 @@ input,textarea,select{font-size:16px!important}
 #sheet2 .box{position:relative;width:100%;background:#ffffff;border-radius:16px 16px 0 0;padding:8px 0 calc(10px + var(--sab));text-align:center}
 #sheet2 .box>*{display:block;width:100%;padding:15px 0;font-size:16px;color:var(--fg);text-decoration:none;border-bottom:1px solid var(--line)}
 #sheet2 .box>.cancel{border-bottom:0;color:var(--mute)}
+
+/* ---- v10: 좋아요/싫어요 ---- */
+.acts .rx{color:#8a8a8a}
+.acts .rx svg{width:23px;height:23px}
+.acts .rx.on{color:#111111}
+.acts .rx.on svg{fill:#111111}

@@ -109,6 +109,21 @@
     posts: { list: pick("posts", "list"), add: pick("posts", "add"), remove: pick("posts", "remove") },
     reposts: { list: pick("reposts", "list"), add: pick("reposts", "add"), remove: pick("reposts", "remove") },
     images: { put: pick("images", "put"), url: pick("images", "url"), remove: pick("images", "remove") },
+    reactions: {
+      /* 로그인 상태에서만 서버에 저장. [{item_id, source, topic, value}] */
+      list: function () {
+        if (!on()) return Promise.resolve(null);
+        return sb.from("reactions").select("item_id,source,topic,value").limit(5000).then(must).catch(function () { return null; });
+      },
+      set: function (item, value) {
+        if (!on()) return Promise.reject(new Error("로그인하면 좋아요·싫어요가 저장돼요."));
+        return sb.from("reactions").upsert({ item_id: item.id, source: item.source || "", topic: item.topic || "", value: value, updated_at: new Date().toISOString() }, { onConflict: "user_id,item_id" }).then(must);
+      },
+      remove: function (id) {
+        if (!on()) return Promise.reject(new Error("로그인하면 좋아요·싫어요가 저장돼요."));
+        return sb.from("reactions").delete().eq("item_id", id).then(must);
+      }
+    },
     exportAll: function () { return (on() ? Srv : Idb).exportAll(); },
     importAll: function (o) { return (on() ? Srv : Idb).importAll(o); },
     auth: {
