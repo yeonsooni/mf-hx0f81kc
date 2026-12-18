@@ -113,6 +113,11 @@ function stripSrc(title, src) {
   if (m && (m[2].trim().toLowerCase() === sl || sl.indexOf(m[2].trim().toLowerCase()) >= 0)) title = m[1];
   return title;
 }
+function paras(s) {
+  var parts = String(s == null ? "" : s).replace(/\r\n?/g, "\n").split(/\n\s*\n+/).map(function (x) { return x.trim(); }).filter(Boolean);
+  if (parts.length < 2) return esc(s);
+  return parts.map(function (x) { return '<span class="para">' + esc(x).replace(/\n/g, "<br>") + "</span>"; }).join("");
+}
 function bodyTexts(it) {
   var ko = it.body_ex || it.excerpt_ko || it.summary_ko || (it.excerpt && it.lang === "ko" ? it.excerpt : "") || it.summary;
   var orig = it.excerpt || it.summary;
@@ -144,12 +149,12 @@ function cardHTML(it, opts) {
   if (it.own) h += '<button data-act="del" data-id="' + esc(it.id) + '" aria-label="삭제">' + ICON.trash + '</button>';
   else h += '<button data-act="repost" data-id="' + esc(it.id) + '" class="bm ' + (repSet[it.id] ? "on" : "") + '" aria-label="저장">' + ICON.bookmark + '</button>';
   h += '</div><div class="when">' + ago(it.published_at) + '</div><div class="cap">';
-  if (it.own) { if (summary) h += '<p class="bd"><b class="cn">' + esc(src) + '</b> ' + esc(summary) + '</p>'; }
+  if (it.own) { if (summary) h += '<p class="bd"><b class="cn">' + esc(src) + '</b> ' + paras(summary) + '</p>'; }
   else {
     if (it.kind !== "card" && title) h += '<div class="ttl"><span class="tt">' + esc(title) + '</span></div>';
     if (summary) {
       var long = summary.length > (it.excerpt || it.excerpt_ko ? 230 : 170) && !opts.full && it.kind !== "card" && !ex;
-      h += '<p class="bd ' + (long ? "clamp" : "") + '">' + (it.kind === "card" ? '<b class="cn">' + esc(src) + '</b> ' : '') + esc(summary) + '</p>' + (long ? '<button class="more" data-act="more">더 보기</button>' : '');
+      h += '<p class="bd ' + (long ? "clamp" : "") + '">' + (it.kind === "card" ? '<b class="cn">' + esc(src) + '</b> ' : '') + paras(summary) + '</p>' + (long ? '<button class="more" data-act="more">더 보기</button>' : '');
     }
     if (it.title_ko || it.summary_ko || it.excerpt_ko || it.body_ex) h += '<div class="tog"><button data-act="orig" data-id="' + esc(it.id) + '">원문 보기</button></div>';
     else if (!it.own && it.lang && it.lang !== "ko" && it.kind !== "card" && !/[가-힣]/.test(it.title)) h += '<div class="tog pend">번역 준비 중</div>';
@@ -480,7 +485,7 @@ function toggleOrig(b) {
   var t = art.querySelector(".cap .tt"), p = art.querySelector(".cap p.bd"), tg = art.querySelector(".extag");
   var sn = srcName(it), bt = bodyTexts(it);
   if (t) t.textContent = stripSrc(showOrig ? it.title : (it.title_ex || it.title_ko || it.title), sn);
-  if (p) p.textContent = showOrig ? bt.orig : bt.ko;
+  if (p) { p.innerHTML = paras(showOrig ? bt.orig : bt.ko); p.classList.toggle("paras", p.querySelectorAll(".para").length > 1); }
   if (tg) tg.hidden = showOrig;
   b.textContent = showOrig ? "번역 보기" : "원문 보기";
 }

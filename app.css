@@ -325,3 +325,8 @@ body.me-dark .pedit .lnk{color:#7aa2f7}
 body.me-dark #sheet2 .box{background:#1c1c1c}
 body.me-dark #sheet2 .box>*{color:#f2f2f2;border-bottom-color:#333333}
 body.me-dark #sheet2 .box>.cancel{color:#a0a0a0}
+
+/* 2026-12-19: 쉽게 풀어보기·카드 본문의 빈 줄(\n\n)을 여백 있는 문단으로 표시 */
+.cap p.bd{line-height:1.72}
+.cap p.bd .para{display:block}
+.cap p.bd .para + .para{margin-top:.85em}
